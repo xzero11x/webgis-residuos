@@ -108,6 +108,7 @@ export function Pesaje({ user }: { user: User }) {
           )}
         </div>
         {query.isPending && <div className="pr-skeleton" style={{ height: 120 }} />}
+        {query.isError && <p role="alert">No se pudieron consultar los tickets de balanza.</p>}
         {data && !data.pendientes.length && (
           <div className="pr-empty">
             <strong>Todo pesado</strong>No hay llegadas sin ticket en las últimas dos semanas.
@@ -332,7 +333,7 @@ function TicketForm({
             type="number"
             inputMode="decimal"
             min={1}
-            step={10}
+            step="any"
             required
             value={bruto}
             onChange={(event) => setBruto(event.target.value)}
@@ -345,7 +346,7 @@ function TicketForm({
             type="number"
             inputMode="decimal"
             min={0}
-            step={10}
+            step="any"
             required
             value={tara}
             onChange={(event) => setTara(event.target.value)}

@@ -183,12 +183,7 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
           <span>Con problema</span>
           <strong>{problemas}</strong>
         </div>
-        <button
-          type="button"
-          className="op-kpi"
-          disabled={usesCloudflareSession}
-          onClick={() => onGo('pesaje')}
-        >
+        <button type="button" className="op-kpi" onClick={() => onGo('pesaje')}>
           <span>Pesado en 7 días</span>
           <strong>{kgText(semana.reduce((n, d) => n + d.kg, 0))}</strong>
         </button>
@@ -349,11 +344,9 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
               {kgText(semana.reduce((n, d) => n + d.kg, 0))} pesadas en el relleno
             </p>
           </div>
-          {!usesCloudflareSession && (
-            <button type="button" className="pr-link-button" onClick={() => onGo('cumplimiento')}>
-              Cumplimiento por ruta
-            </button>
-          )}
+          <button type="button" className="pr-link-button" onClick={() => onGo('cumplimiento')}>
+            Cumplimiento por ruta
+          </button>
         </div>
         <div className="op-barras">
           {semana.map((d) => {

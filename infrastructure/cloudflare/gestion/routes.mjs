@@ -10,6 +10,7 @@ import { servePeople, servePropertyLinks } from './people.mjs';
 import { serveUnits } from './units.mjs';
 import { serveRoute } from './recorrido.mjs';
 import { enroll } from './enroll.mjs';
+import { serveWeighing } from './weighing.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -119,9 +120,13 @@ export async function serveManagement(request, env, actor) {
   if (
     path.startsWith('/ruta/') ||
     path === '/operacion/dia' ||
+    path === '/operacion/cumplimiento' ||
+    path === '/operacion/ejecuciones' ||
     path.startsWith('/operacion/ejecuciones/')
   )
     return serveRoute(request, env, actor, path, test);
+  if (path === '/vehiculos' || path === '/pesajes' || path.startsWith('/pesajes/'))
+    return serveWeighing(request, database, actor, path, test);
   if (request.method === 'POST' && path === '/visitas')
     return test ? addFieldVisit(request, database, actor) : fixtureBlocked();
   if (request.method === 'POST' && path === '/empadronamiento')

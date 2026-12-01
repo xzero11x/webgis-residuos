@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { management, showDay } from '@/features/gestion/api';
 import { Sheet } from '@/features/product/sheet';
+import { usesCloudflareSession } from '@/config/env';
 import {
   DESTINO_NOMBRE,
   SERVICIO_NOMBRE,
@@ -272,13 +273,16 @@ export function CumplimientoRutas() {
         </div>
       </div>
       {summary.isPending && <div className="pr-skeleton" style={{ height: 240 }} />}
+      {summary.isError && <p role="alert">No se pudo consultar el cumplimiento.</p>}
       {summary.data && (
         <>
           <p className="op-nota">
             Del {showDay(summary.data.desde)} al {showDay(summary.data.hasta)}:{' '}
             {pct(tot.completadas, tot.programadas)} % de las rutas programadas terminadas,{' '}
-            {pct(tot.puntuales, tot.pasos)} % de los pasos a tiempo y {kgText(tot.kg)} pesadas. Se
-            cuentan desde que cada ruta empezó a registrarse y sin los días suspendidos por aviso.
+            {pct(tot.puntuales, tot.pasos)} % de los pasos a tiempo y {kgText(tot.kg)} pesadas.{' '}
+            {usesCloudflareSession
+              ? 'Se cuentan los recorridos desde el primer registro de cada ruta en la web de ensayo.'
+              : 'Se cuentan desde que cada ruta empezó a registrarse y sin los días suspendidos por aviso.'}
           </p>
           <div className="op-tabla-scroll">
             <table className="op-tabla">
@@ -341,6 +345,7 @@ export function CumplimientoRutas() {
           ? `de ${shortName(rows.find((r) => r.id === programa)?.nombre) ?? ''}`
           : 'registrados'}
       </h3>
+      {list.isError && <p role="alert">No se pudieron consultar los recorridos.</p>}
       {list.data && (
         <>
           <div className="op-tabla-scroll">

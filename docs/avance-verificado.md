@@ -184,9 +184,20 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       El desglose incorpora los registros de Campo, incluso sin medición.
       Verificado en Worker `1d31d44e-bdfc-4dd4-9520-0f7a6b4f4fc3`.
       Pasaron 13 pruebas del Worker, 187 del proyecto, tipos y lint.
-- [ ] Pendientes en la web de ensayo: pesaje de oficina, cumplimiento, avisos,
+- [ ] Pendientes en la web de ensayo: avisos,
       edición de programación, revisión espacial, importación general, escritura de
       servicios, administración de cuentas y cierre mensual con sus reportes.
+
+## Pesaje de oficina y cumplimiento en Cloudflare · 01/12/2026
+
+- [x] Migración `0014`. El ticket de balanza conserva bruto, tara, neto,
+      responsable y motivo de anulación. D1 impide duplicar tickets vigentes y
+      asociar un pesaje a una llegada inexistente o ya cubierta.
+- [x] En el Worker privado `4c31a1ac-f9e1-4c80-8c7b-cb3a8f89ec3c`, se ingresó
+      un ticket sintético de oficina en escritorio, se verificaron 4 030 kg
+      netos en el recorrido y en Cumplimiento móvil y se anuló con motivo.
+      La llegada volvió a figurar como pendiente y el perfil de consulta recibió
+      HTTP 403 al intentar anular. Pasaron 14 pruebas del Worker y 187 del proyecto.
 
 ## Producto completo con simulación realista · 27/11/2026
 

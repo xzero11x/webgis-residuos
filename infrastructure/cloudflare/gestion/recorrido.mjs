@@ -65,7 +65,9 @@ function moment(date, text) {
     : null;
 }
 
-async function programs(request, env, date) {
+const weekdayOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
+
+async function programs(request, env, date = null) {
   const response = await serveSnapshot(
     request,
     env.PREVIEW_DATA ?? env.ASSETS,
@@ -73,9 +75,11 @@ async function programs(request, env, date) {
   );
   if (!response.ok) return null;
   const { items } = await response.json();
-  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
   return items
-    .filter((item) => item.dias.includes(weekday) && Object.hasOwn(destination, item.servicio))
+    .filter(
+      (item) =>
+        (!date || item.dias.includes(weekdayOf(date))) && Object.hasOwn(destination, item.servicio),
+    )
     .map(({ puntos, puntosControl, ...item }) => ({
       ...item,
       puntos: puntosControl ?? (Array.isArray(puntos) ? puntos : []),
@@ -213,7 +217,16 @@ async function detail(db, id) {
   const row = await findExecution(db, id);
   if (!row) return missing();
   const program = JSON.parse(row.programa);
-  const events = await readEvents(db, row, program);
+  const [events, { results: pesajes }] = await Promise.all([
+    readEvents(db, row, program),
+    db
+      .prepare(
+        `SELECT id,ticket,hora,bruto AS pesoBrutoKg,tara AS taraKg,neto AS pesoNetoKg
+      FROM pesaje_web WHERE ejecucion_id=? AND anulado_en IS NULL ORDER BY fecha,hora,id`,
+      )
+      .bind(id)
+      .all(),
+  ]);
   const steps = new Map(
     events.filter((item) => item.tipo === 'paso').map((item) => [item.puntoId, item]),
   );
@@ -235,7 +248,7 @@ async function detail(db, id) {
       };
     }),
     eventos: events,
-    pesajes: [],
+    pesajes,
   });
 }
 
@@ -282,11 +295,18 @@ async function board(request, env, today) {
   const date = new URL(request.url).searchParams.get('fecha') ?? today;
   const earliest = shiftDay(today, -13);
   if (!z.iso.date().safeParse(date).success || date < earliest || date > today) return bad();
-  const [items, { results }, old, visits] = await Promise.all([
+  const [items, { results }, old, visits, { results: weights }] = await Promise.all([
     programs(request, env, date),
     dateExecutions(db, date),
     serveSnapshot(request, env.PREVIEW_DATA ?? env.ASSETS, `operacion/${date}`),
     db.prepare('SELECT count(*) AS visitas FROM visita_web WHERE fecha=?').bind(date).first(),
+    db
+      .prepare(
+        `SELECT ejecucion_id,count(*) AS tickets,total(neto) AS netoKg
+      FROM pesaje_web WHERE anulado_en IS NULL AND fecha BETWEEN ? AND ? GROUP BY ejecucion_id`,
+      )
+      .bind(date, today)
+      .all(),
   ]);
   if (!items) return failure(503, 'SCHEDULE_UNAVAILABLE', 'No se pudo consultar la programación.');
   const prior = old.ok ? await old.json() : {};
@@ -303,7 +323,9 @@ async function board(request, env, today) {
       const row = fixed.get(p.id);
       if (row) {
         const program = JSON.parse(row.programa);
-        return boardRow(program, row, await readEvents(db, row, program), historic);
+        const result = boardRow(program, row, await readEvents(db, row, program), historic);
+        const weight = weights.find((item) => item.ejecucion_id === row.id);
+        return weight ? { ...result, tickets: weight.tickets, netoKg: weight.netoKg } : result;
       }
       const sample = prior.rutas?.find(
         (item) => item.ruta === p.ruta && item.servicio === p.servicio,
@@ -331,7 +353,7 @@ async function board(request, env, today) {
       completadas: rows.filter((r) => r.situacion === 'completada').length,
       pasos: rows.reduce((sum, r) => sum + r.pasados, 0),
       puntuales: 0,
-      kg: 0,
+      kg: weights.reduce((sum, item) => sum + item.netoKg, 0),
     };
     const actual = await Promise.all(
       results.map(async (row) => {
@@ -358,6 +380,119 @@ async function board(request, env, today) {
     ),
     visitas: [...(historic ? (prior.visitas ?? []) : []), visits],
     avisos: [],
+  });
+}
+
+const periodInput = z
+  .object({
+    desde: z.iso.date().optional(),
+    hasta: z.iso.date().optional(),
+    programacion: z.string().min(2).max(40).optional(),
+    page: z.coerce.number().int().min(1).max(2000).default(1),
+  })
+  .strict();
+const countedRuns = `SELECT r.*,
+  (SELECT json_group_array(json_object('punto',e.punto_id,'at',e.momento)) FROM recorrido_evento_web e
+    WHERE e.recorrido_id=r.id AND e.tipo='paso') AS pasos,
+  (SELECT count(*) FROM recorrido_evento_web e WHERE e.recorrido_id=r.id AND e.tipo='llegada') AS viajes,
+  (SELECT max(e.momento) FROM recorrido_evento_web e WHERE e.recorrido_id=r.id AND e.tipo='llegada') AS llegada,
+  (SELECT total(neto) FROM pesaje_web w WHERE w.ejecucion_id=r.id AND w.anulado_en IS NULL) AS netoKg
+  FROM recorrido_web r WHERE r.fecha BETWEEN ? AND ?`;
+
+function stats(row) {
+  const p = JSON.parse(row.programa);
+  const points = new Map(p.puntos.map((x) => [x.id, x.hora]));
+  const delays = JSON.parse(row.pasos).map((x) => delay(x.at, points.get(x.punto)));
+  return { ...row, name: p.nombre, delays, pointCount: p.puntos.length };
+}
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
+}
+
+async function period(request, env, today, path) {
+  const search = new URL(request.url).searchParams;
+  const q = periodInput.safeParse(Object.fromEntries(search));
+  if (!q.success) return bad();
+  const { hasta = today, desde = shiftDay(hasta, -29), page, programacion = null } = q.data;
+  if (desde > hasta || hasta > today || desde < shiftDay(hasta, -89)) return bad();
+  const db = env.GESTION_DB;
+  if (path === '/operacion/ejecuciones') {
+    const { results } = await db
+      .prepare(
+        `${countedRuns}
+      AND (? IS NULL OR r.programacion_id=?) ORDER BY r.fecha DESC,r.salida DESC,r.id LIMIT 26 OFFSET ?`,
+      )
+      .bind(desde, hasta, programacion, programacion, (page - 1) * 25)
+      .all();
+    return json({
+      items: results
+        .slice(0, 25)
+        .map(stats)
+        .map((row) => ({
+          id: row.id,
+          fecha: row.fecha,
+          nombre: row.name,
+          estado: row.estado,
+          conductor: 'Equipo de ensayo',
+          salida: row.salida,
+          llegada: row.llegada,
+          pasos: row.delays.length,
+          puntos: row.pointCount,
+          atrasoMediano: median(row.delays),
+          netoKg: row.netoKg,
+        })),
+      siguiente: results.length > 25,
+    });
+  }
+  const [schedule, { results }, { results: first }] = await Promise.all([
+    programs(request, env),
+    db.prepare(countedRuns).bind(desde, hasta).all(),
+    db
+      .prepare(
+        'SELECT programacion_id,min(fecha) AS primera FROM recorrido_web GROUP BY programacion_id',
+      )
+      .all(),
+  ]);
+  if (!schedule)
+    return failure(503, 'SCHEDULE_UNAVAILABLE', 'No se pudo consultar la programación.');
+  const runs = results.map(stats);
+  const firstDate = new Map(first.map((x) => [x.programacion_id, x.primera]));
+  return json({
+    desde,
+    hasta,
+    programas: schedule.map((p) => {
+      const completed = runs.filter((x) => x.programacion_id === p.id);
+      const steps = completed.flatMap((x) => x.delays);
+      let scheduled = 0;
+      if (firstDate.has(p.id)) {
+        for (
+          let date = firstDate.get(p.id) > desde ? firstDate.get(p.id) : desde;
+          date <= hasta;
+          date = shiftDay(date, 1)
+        ) {
+          if (p.dias.includes(weekdayOf(date))) scheduled++;
+        }
+      }
+      return {
+        id: p.id,
+        nombre: p.nombre,
+        servicio: p.servicio,
+        color: p.color,
+        programadas: scheduled,
+        ejecutadas: completed.length,
+        completadas: completed.filter((x) => x.estado === 'completada').length,
+        interrumpidas: completed.filter((x) => x.estado === 'interrumpida').length,
+        pasos: steps.length,
+        puntuales: steps.filter((value) => Math.abs(value) <= 15).length,
+        atrasoMediano: median(steps),
+        viajes: completed.reduce((sum, x) => sum + x.viajes, 0),
+        kg: completed.reduce((sum, x) => sum + x.netoKg, 0),
+      };
+    }),
   });
 }
 
@@ -402,6 +537,11 @@ export async function serveRoute(request, env, actor, path, test) {
     });
   }
   if (request.method === 'GET' && path === '/operacion/dia') return board(request, env, today);
+  if (
+    request.method === 'GET' &&
+    (path === '/operacion/ejecuciones' || path === '/operacion/cumplimiento')
+  )
+    return period(request, env, today, path);
   const id = /^\/operacion\/ejecuciones\/([^/]+)$/.exec(path)?.[1];
   if (request.method === 'GET' && id)
     return z.uuid().safeParse(id).success ? detail(db, id) : missing();

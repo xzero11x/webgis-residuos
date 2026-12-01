@@ -58,6 +58,7 @@ function setup(t) {
   sqlite.exec(
     readFileSync(new URL('./migrations/0013_empadronamiento_web.sql', import.meta.url), 'utf8'),
   );
+  sqlite.exec(readFileSync(new URL('./migrations/0014_pesaje_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -280,7 +281,74 @@ test('el recorrido de campo registra salida, paso y llegada con estados auditabl
   assert.equal(board.rutas[0].pasados, 1);
   assert.equal(board.semana.at(-1).completadas, 1);
   assert.equal((await read('/ruta/dia')).programas[0].ejecucion.puedeRegistrar, false);
+  const summary = await read('/operacion/cumplimiento');
+  assert.equal(summary.programas[0].completadas, 1);
+  assert.equal(summary.programas[0].programadas, 1);
+  const runs = await read('/operacion/ejecuciones');
+  assert.equal(runs.items[0].id, body.clave);
+  assert.equal(runs.items[0].pasos, 1);
   assert.equal(sqlite.prepare('SELECT count(*) AS total FROM recorrido_evento_web').get().total, 4);
+});
+
+test('pesaje vincula un ticket neto a la llegada y conserva el historial de anulación', async (t) => {
+  const { signin, send, sqlite } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const id = crypto.randomUUID();
+  const program = { nombre: 'Convencional de prueba', destino: 'relleno', puntos: [] };
+  const at = new Date().toISOString();
+  sqlite
+    .prepare(
+      `INSERT INTO recorrido_web(id,programacion_id,fecha,programa,conductor_id,salida)
+    VALUES(?,'PRG-ENSAYO',?,?,'a',?)`,
+    )
+    .run(id, date, JSON.stringify(program), at);
+  const submit = (ticket, who = token) =>
+    send('/pesajes', {
+      method: 'POST',
+      token: who,
+      body: {
+        ejecucionId: id,
+        destino: 'relleno',
+        fecha: date,
+        ticket,
+        vehiculo: 'Vehículo de ensayo',
+        pesoBrutoKg: 12530,
+        taraKg: 8500,
+      },
+    });
+  assert.equal((await submit('TEST-01', reader)).status, 403);
+  assert.equal((await submit('TEST-01')).status, 409);
+  sqlite
+    .prepare(
+      `INSERT INTO recorrido_evento_web(id,recorrido_id,actor_id,tipo,momento)
+    VALUES('evento',?,'a','llegada',?)`,
+    )
+    .run(id, at);
+  let list = await (await send('/pesajes', { token: reader })).json();
+  assert.equal(list.pendientes[0].ejecucionId, id);
+  const response = await submit('TEST-01');
+  assert.equal(response.status, 201);
+  const row = await response.json();
+  assert.equal(row.pesoNetoKg, 4030);
+  assert.equal((await submit('TEST-02')).status, 409);
+  list = await (await send('/pesajes', { token: reader })).json();
+  assert.deepEqual(list.pendientes, []);
+  assert.equal(list.items[0].ticket, 'TEST-01');
+  const cancelled = await send(`/pesajes/${row.id}/anular`, {
+    token,
+    method: 'POST',
+    body: { motivo: 'Ensayo de anulación' },
+  });
+  assert.equal(cancelled.status, 204);
+  list = await (await send('/pesajes', { token: reader })).json();
+  assert.deepEqual(list.items, []);
+  assert.equal(list.pendientes[0].ejecucionId, id);
+  assert.equal(
+    sqlite.prepare('SELECT motivo_anulacion FROM pesaje_web').get().motivo_anulacion,
+    'Ensayo de anulación',
+  );
 });
 
 test('personas y unidades mantienen su alcance, vigencia, historial y permisos', async (t) => {

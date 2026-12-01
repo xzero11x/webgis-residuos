@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management, type Detail, type Predio, type User } from '@/features/gestion/api';
 import { Audit } from '@/features/gestion/audit';
 import { Catalogs } from '@/features/gestion/catalogs';
@@ -219,16 +220,22 @@ export function ServiciosPage() {
         <Space
           eyebrow="Servicios y actividades"
           title="Gestión de servicios"
-          lead="Consulta quién tiene asignado o participa en cada servicio y registra las entregas. Asignación, participación y entrega son registros distintos."
+          lead={
+            usesCloudflareSession
+              ? 'Consulta asignaciones, participaciones y entregas de la simulación de Bagua.'
+              : 'Consulta quién tiene asignado o participa en cada servicio y registra las entregas. Asignación, participación y entrega son registros distintos.'
+          }
         >
           <div style={{ display: 'grid', gap: 20 }}>
-            {user.rol !== 'consulta' && <QuickDelivery />}
+            {user.rol !== 'consulta' && !usesCloudflareSession && <QuickDelivery />}
             <section className="pr-card pr-card-pad" aria-labelledby="h-op">
               <ServiceOperation user={user} />
             </section>
-            <section className="pr-card pr-card-pad">
-              <Recicladores user={user} />
-            </section>
+            {!usesCloudflareSession && (
+              <section className="pr-card pr-card-pad">
+                <Recicladores user={user} />
+              </section>
+            )}
           </div>
         </Space>
       )}
@@ -242,6 +249,18 @@ export function ResultadosPage() {
 
 function Resultados({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
+  if (usesCloudflareSession)
+    return (
+      <Space
+        eyebrow="Resultados"
+        title="Análisis de resultados"
+        lead="Visitas, participación y entregas de los programas selectivos de la simulación."
+      >
+        <section className="pr-card pr-card-pad">
+          <ResultadosOperacion user={user} />
+        </section>
+      </Space>
+    );
   const view = params.get('vista') === 'cierre' ? 'cierre' : 'programas';
   return (
     <Space
@@ -302,45 +321,57 @@ function Administration({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
   const admin = user.rol === 'administrador';
   const open = !!useEnvironment(true).data?.accesoLibre;
-  const views = adminViews.filter(
-    (view) => (admin || !view.admin) && !(open && view.id === 'password'),
+  const views = adminViews.filter((view) =>
+    usesCloudflareSession
+      ? admin && (view.id === 'catalogos' || view.id === 'auditoria')
+      : (admin || !view.admin) && !(open && view.id === 'password'),
   );
-  const current = views.find((view) => view.id === params.get('vista')) ?? views[0]!;
+  const current = views.find((view) => view.id === params.get('vista')) ?? views[0];
   return (
     <Space
       eyebrow="Administración"
       title="Administración del sistema"
-      lead="Cuentas, catálogos, importaciones, auditoría y acceso. Solo administración modifica estos registros."
+      lead={
+        usesCloudflareSession
+          ? 'Configura los catálogos de la presentación y consulta la auditoría de cambios.'
+          : 'Cuentas, catálogos, importaciones, auditoría y acceso. Solo administración modifica estos registros.'
+      }
     >
-      <div className="pr-toolbar">
-        <div className="pr-segmented" role="group" aria-label="Secciones de administración">
-          {views.map((view) => (
-            <button
-              key={view.id}
-              type="button"
-              aria-pressed={current.id === view.id}
-              onClick={() => setParams({ vista: view.id })}
-            >
-              {view.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <section className="pr-card pr-card-pad">
-        {current.id === 'usuarios' ? (
-          <Users />
-        ) : current.id === 'catalogos' ? (
-          <Catalogs />
-        ) : current.id === 'padron' ? (
-          <ImportarPadron />
-        ) : current.id === 'importaciones' ? (
-          <Imports />
-        ) : current.id === 'auditoria' ? (
-          <Audit />
-        ) : (
-          <PasswordChange />
-        )}
-      </section>
+      {!current ? (
+        <p className="pr-card pr-card-pad">Esta sección requiere un perfil de administración.</p>
+      ) : (
+        <>
+          <div className="pr-toolbar">
+            <div className="pr-segmented" role="group" aria-label="Secciones de administración">
+              {views.map((view) => (
+                <button
+                  key={view.id}
+                  type="button"
+                  aria-pressed={current.id === view.id}
+                  onClick={() => setParams({ vista: view.id })}
+                >
+                  {view.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <section className="pr-card pr-card-pad">
+            {current.id === 'usuarios' ? (
+              <Users />
+            ) : current.id === 'catalogos' ? (
+              <Catalogs />
+            ) : current.id === 'padron' ? (
+              <ImportarPadron />
+            ) : current.id === 'importaciones' ? (
+              <Imports />
+            ) : current.id === 'auditoria' ? (
+              <Audit />
+            ) : (
+              <PasswordChange />
+            )}
+          </section>
+        </>
+      )}
     </Space>
   );
 }

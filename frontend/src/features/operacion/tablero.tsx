@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, Scale, Truck } from 'lucide-react';
+import { usesCloudflareSession } from '@/config/env';
 import { management, showDay } from '@/features/gestion/api';
 import { OperacionMapa } from './mapa-operacion';
 import { EjecucionSheet } from './ejecucion';
@@ -63,6 +64,8 @@ interface Alerta {
 interface DiaOperacion {
   fecha: string;
   hoy: string;
+  desde?: string;
+  hasta?: string;
   rutas: RutaDia[];
   alertas: Alerta[];
   semana: {
@@ -88,14 +91,19 @@ const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
-  const [fecha, setFecha] = useState(limaToday());
+  const [fecha, setFecha] = useState(usesCloudflareSession ? '' : limaToday());
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['gestion', 'operacion-dia', fecha],
     queryFn: ({ signal }) =>
-      management<DiaOperacion>(`/operacion/dia?fecha=${fecha}`, 'GET', undefined, signal),
-    refetchInterval: 60_000,
+      management<DiaOperacion>(
+        `/operacion/dia${fecha ? `?fecha=${fecha}` : ''}`,
+        'GET',
+        undefined,
+        signal,
+      ),
+    refetchInterval: usesCloudflareSession ? false : 60_000,
     retry: false,
   });
   const select = useCallback((id: string) => setSelected((s) => (s === id ? null : id)), []);
@@ -136,20 +144,26 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
       <div className="op-dia-cabecera">
         <div>
           <h2>
-            {data.fecha === data.hoy ? 'Hoy' : 'Día'}, {longDay(data.fecha).toLowerCase()}
+            {!usesCloudflareSession && data.fecha === data.hoy ? 'Hoy' : 'Día'},{' '}
+            {longDay(data.fecha).toLowerCase()}
           </h2>
           <p>
-            {rutas.length} rutas programadas · actualizado a las{' '}
-            {limaTime(new Date(query.dataUpdatedAt).toISOString())}
+            {rutas.length} rutas programadas ·{' '}
+            {usesCloudflareSession
+              ? 'Datos de demostración'
+              : `actualizado a las ${limaTime(new Date(query.dataUpdatedAt).toISOString())}`}
           </p>
         </div>
         <input
           type="date"
           className="pr-field"
           aria-label="Día de la operación"
-          value={fecha}
-          max={limaToday()}
-          onChange={(event) => event.target.value && setFecha(event.target.value)}
+          value={data.fecha}
+          min={data.desde}
+          max={data.hasta ?? limaToday()}
+          onChange={(event) => {
+            if (event.target.value && event.target.validity.valid) setFecha(event.target.value);
+          }}
         />
       </div>
 
@@ -169,7 +183,12 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
           <span>Con problema</span>
           <strong>{problemas}</strong>
         </div>
-        <button type="button" className="op-kpi" onClick={() => onGo('pesaje')}>
+        <button
+          type="button"
+          className="op-kpi"
+          disabled={usesCloudflareSession}
+          onClick={() => onGo('pesaje')}
+        >
           <span>Pesado en 7 días</span>
           <strong>{kgText(semana.reduce((n, d) => n + d.kg, 0))}</strong>
         </button>
@@ -296,13 +315,15 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
                         )}
                     </p>
                     {r.motivoInterrupcion && <p className="op-motivo">{r.motivoInterrupcion}</p>}
-                    <button
-                      type="button"
-                      className="pr-link-button"
-                      onClick={() => setDetail(r.ejecucionId)}
-                    >
-                      Ver recorrido
-                    </button>
+                    {!usesCloudflareSession && (
+                      <button
+                        type="button"
+                        className="pr-link-button"
+                        onClick={() => setDetail(r.ejecucionId)}
+                      >
+                        Ver recorrido
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <p className="op-ruta-cuerpo op-muted">
@@ -330,9 +351,11 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
               {kgText(semana.reduce((n, d) => n + d.kg, 0))} pesadas en el relleno
             </p>
           </div>
-          <button type="button" className="pr-link-button" onClick={() => onGo('cumplimiento')}>
-            Cumplimiento por ruta
-          </button>
+          {!usesCloudflareSession && (
+            <button type="button" className="pr-link-button" onClick={() => onGo('cumplimiento')}>
+              Cumplimiento por ruta
+            </button>
+          )}
         </div>
         <div className="op-barras">
           {semana.map((d) => {
@@ -341,7 +364,7 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
               <button
                 key={d.fecha}
                 type="button"
-                className={`op-barra ${d.fecha === fecha ? 'is-activa' : ''}`}
+                className={`op-barra ${d.fecha === data.fecha ? 'is-activa' : ''}`}
                 onClick={() => setFecha(d.fecha)}
                 title={`${showDay(d.fecha)}: ${d.completadas} de ${d.programadas} rutas, ${kgText(d.kg)}`}
               >

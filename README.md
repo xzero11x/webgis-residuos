@@ -205,6 +205,79 @@ Solo Nginx publica el puerto 8080 en loopback. PostgreSQL permanece en una red
 privada accesible por el backend. `setup:env` genera credenciales locales y conserva
 los archivos existentes; los `.env` están excluidos de Git.
 
+## Cloudflare Workers en desarrollo local
+
+El perfil local permite probar el frontend, teselas, glifos y geometrías de las rutas
+documentales sobre D1. La presentación privada añade sesión, expedientes, servicios,
+recorridos de campo, resultados, programación de rutas y administración de catálogos de
+ensayo. La disponibilidad de operaciones se indica en el [avance](docs/avance-verificado.md).
+
+Con Docker disponible en `http://127.0.0.1:8080` y las rutas documentales cargadas:
+
+```sh
+npm run build:cloudflare
+node infrastructure/cloudflare/export-route-map.mjs
+npx --yes wrangler@4.170.0 d1 migrations apply MAP_DB --config infrastructure/cloudflare/wrangler.local.jsonc --local --persist-to dist/cloudflare/wrangler-state
+npx --yes wrangler@4.170.0 d1 execute MAP_DB --config infrastructure/cloudflare/wrangler.local.jsonc --local --persist-to dist/cloudflare/wrangler-state --file dist/cloudflare/route-map.sql
+npx --yes wrangler@4.170.0 d1 migrations apply GESTION_DB --config infrastructure/cloudflare/wrangler.local.jsonc --local --persist-to dist/cloudflare/wrangler-state
+npx --yes wrangler@4.170.0 dev --config infrastructure/cloudflare/wrangler.local.jsonc --local --ip 127.0.0.1 --port 8787 --persist-to dist/cloudflare/wrangler-state
+```
+
+La vista abre en `http://127.0.0.1:8787/bagua-master`. El exportador consulta
+únicamente la API local de trazos, flechas y marcadores documentales. Los activos
+cartográficos incluidos son el archivo PMTiles, los glifos Noto Sans y su licencia.
+
+Para probar una sesión privada, ejecutar Wrangler con `--var BAGUA_AUTH:private-code`.
+`node infrastructure/cloudflare/gestion/provision-account.mjs correo nombre rol`
+prepara un SQL de alta o rotación para `GESTION_DB` y un código individual en
+`artifacts/accesos-locales/`. Ejecutar únicamente el archivo SQL en D1. La
+configuración de activos debe mantener `run_worker_first: true` para autenticar
+el mapa, la interfaz y la API. Los códigos se entregan por separado del enlace.
+Para asignar un usuario corto a una cuenta que ya existe, usar
+`node infrastructure/cloudflare/gestion/simplify-account.mjs correo alias`
+y aplicar el `alias.sql` que genera. El código aleatorio tiene 12 caracteres y
+se puede ingresar con o sin guiones.
+`npm run test:cloudflare` cubre sesiones, permisos, catálogos, predios, consultas de la
+muestra y auditoría.
+
+Para el perfil serverless completo, las consultas PostGIS y los repositorios
+transaccionales de PostgreSQL requieren un port a SQLite/D1 con pruebas de equivalencia.
+Cada entorno usa su propio almacenamiento. Para un servidor o VPS se sigue usando
+Docker Compose con PostgreSQL/PostGIS.
+
+### Actualizar la presentación privada
+
+Desde la raíz del proyecto, con Docker en modo de pruebas y sesión de Wrangler activa:
+
+```sh
+npm run publicar:web
+```
+
+El comando compila los archivos guardados, aplica las migraciones pendientes de D1,
+actualiza las rutas documentales y la muestra operativa cuando cambian y publica en el
+mismo enlace privado. Al terminar, comprueba que el enlace responde con la nueva
+versión y exige sesión.
+
+Para preparar la muestra usa la simulación local cargada con
+`scripts/bagua-master/simular_operacion.py`. La exportación de gestión valida el destino
+de pruebas y selecciona la fuente sintética y sus registros operativos. Incluye los
+identificadores estables de expedientes para que sus enlaces coincidan con Docker.
+La actualización concilia los códigos de la muestra y conserva las ediciones hechas
+en D1. La copia publicada excluye documentos de identidad, nombres de personas,
+credenciales, códigos QR, observaciones libres y posiciones de vehículos.
+
+La configuración de la presentación está en `wrangler.json`. Si vence la sesión de
+Cloudflare, ejecuta `npx --yes wrangler@4.170.0 login`.
+Usa `npm run publicar:web -- --dry-run` para preparar y verificar el paquete local
+antes de publicar.
+
+El flujo de GitHub Actions publica los cambios de `main` a partir del repositorio,
+con `CLOUDFLARE_API_TOKEN` como secreto y `CLOUDFLARE_ACCOUNT_ID` como variable.
+El token requiere permiso de despliegue de Workers y de migración D1 de la cuenta
+de la presentación. El sitio consulta la muestra a través del Worker interno
+`bagua-master-datos`. Para renovar la muestra desde PostgreSQL se usa el comando
+local `npm run publicar:web`.
+
 ## Desarrollo
 
 Después de preparar la base migrada de desarrollo y los recursos locales necesarios:

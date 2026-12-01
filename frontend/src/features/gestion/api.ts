@@ -19,7 +19,13 @@ export async function management<T>(
     },
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
-  const body = response.status === 204 ? null : await response.json();
+  const body =
+    response.status === 204
+      ? null
+      : await response.json().catch((error: unknown) => {
+          if (response.ok) throw error;
+          return null;
+        });
   if (!response.ok) {
     const fields = body?.error?.fields
       ?.map((f: { path: string; message: string }) => `${f.path}: ${f.message}`)

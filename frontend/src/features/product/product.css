@@ -14,7 +14,7 @@
   position: relative;
   z-index: 40;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 20px;
   height: 56px;
@@ -56,38 +56,6 @@
   color: var(--muted-foreground);
   white-space: nowrap;
 }
-.pr-nav {
-  display: flex;
-  align-items: stretch;
-  align-self: stretch;
-  gap: 2px;
-}
-.pr-nav a {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  text-decoration: none;
-  transition: color 0.15s;
-}
-.pr-nav a:hover {
-  color: var(--foreground);
-}
-.pr-nav a[aria-current='page'] {
-  color: var(--foreground);
-}
-.pr-nav a[aria-current='page']::after {
-  content: '';
-  position: absolute;
-  inset: auto 10px -1px;
-  height: 2px;
-  background: var(--foreground);
-}
-.pr-nav a:focus-visible,
 .pr-tabbar a:focus-visible,
 .pr-icon-button:focus-visible,
 .pr-user:focus-visible {
@@ -225,9 +193,6 @@
   }
   .pr-brand small,
   .pr-env-badge .pr-env-text {
-    display: none;
-  }
-  .pr-nav {
     display: none;
   }
   .pr-header .pr-search {

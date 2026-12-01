@@ -98,7 +98,8 @@ export function PredioReference({
             top: 40,
             bottom: narrow ? Math.round(map.getContainer().clientHeight * 0.53) : 40,
             left: 30,
-            right: 70,
+            // La ficha flota a la derecha del mapa: lo ubicado queda a su izquierda, a la vista.
+            right: narrow ? 70 : 420,
           },
         });
       lastLocation.current = locationKey;

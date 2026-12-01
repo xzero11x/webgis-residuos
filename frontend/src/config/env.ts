@@ -21,3 +21,5 @@ export const env = frontendEnvSchema.parse({
   VITE_MUNICIPAL_MAP_ENABLED: import.meta.env.VITE_MUNICIPAL_MAP_ENABLED,
   VITE_BAGUA_MASTER_ENABLED: import.meta.env.VITE_BAGUA_MASTER_ENABLED,
 });
+
+export const usesCloudflareSession = import.meta.env.MODE === 'cloudflare';

@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
+import { usesCloudflareSession } from '@/config/env';
 import type { User } from '@/features/gestion/api';
 import { SessionGate } from '@/features/product/session';
 import { Tablero } from './tablero';
@@ -26,7 +27,10 @@ export function OperacionPage() {
 
 function Operacion({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
-  const current = VIEWS.find((v) => v.id === params.get('vista')) ?? VIEWS[0];
+  const views = usesCloudflareSession
+    ? VIEWS.filter(({ id }) => id === 'hoy' || id === 'programacion')
+    : VIEWS;
+  const current = views.find((v) => v.id === params.get('vista')) ?? VIEWS[0];
   const go = (vista: string) => setParams({ vista }, { replace: false });
   return (
     <div className="pr-page pr-embed">
@@ -36,14 +40,15 @@ function Operacion({ user }: { user: User }) {
             <p className="pr-eyebrow">Operación del servicio</p>
             <h1>Operación</h1>
             <p>
-              Qué rutas salieron, cuáles van atrasadas, qué falta pesar y qué se avisó al vecino.
-              Todo sale de lo que registran el chofer desde su celular y la oficina.
+              {usesCloudflareSession
+                ? 'Consulta el mapa, el avance y la programación de las rutas de demostración.'
+                : 'Qué rutas salieron, cuáles van atrasadas, qué falta pesar y qué se avisó al vecino. Todo sale de lo que registran el chofer desde su celular y la oficina.'}
             </p>
           </div>
         </header>
         <div className="pr-toolbar">
           <div className="pr-segmented" role="group" aria-label="Secciones de operación">
-            {VIEWS.map((v) => (
+            {views.map((v) => (
               <button
                 key={v.id}
                 type="button"

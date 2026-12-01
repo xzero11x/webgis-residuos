@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management, showDay, type User } from './api';
 type Operation = {
   id: string;
@@ -24,7 +25,10 @@ type Operation = {
 export function ServiceOperation({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
   const service = params.get('servicio') || '',
-    kind = params.get('operacion') || 'asignaciones';
+    kind =
+      (usesCloudflareSession && params.get('operacion') === 'unidades'
+        ? ''
+        : params.get('operacion')) || 'asignaciones';
   const rawPage = Number(params.get('pagina_servicio') || '1');
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const catalog = useQuery({
@@ -84,7 +88,7 @@ export function ServiceOperation({ user }: { user: User }) {
           Registros del servicio
           <select value={kind} onChange={(e) => change('operacion', e.target.value)}>
             <option value="asignaciones">Asignaciones a predios</option>
-            <option value="unidades">Asignaciones a unidades</option>
+            {!usesCloudflareSession && <option value="unidades">Asignaciones a unidades</option>}
             <option value="participaciones">Participaciones</option>
             <option value="entregas">Entregas registradas</option>
           </select>
@@ -136,7 +140,8 @@ export function ServiceOperation({ user }: { user: User }) {
                 <Link to={predioUrl(r)}>
                   {r.unidad_id ? 'Consultar unidad de' : 'Consultar predio'} {r.codigo}
                 </Link>
-                {user.rol !== 'consulta' &&
+                {!usesCloudflareSession &&
+                  user.rol !== 'consulta' &&
                   !r.archivado &&
                   kind === 'participaciones' &&
                   !r.hasta && (

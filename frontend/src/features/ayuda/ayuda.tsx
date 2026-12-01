@@ -196,6 +196,35 @@ export function AyudaPage() {
         <section
           className="pr-card pr-card-pad ay"
           style={{ marginTop: 20 }}
+          aria-labelledby="ay-moverse"
+        >
+          <h2 id="ay-moverse">Cómo moverse sin perderse</h2>
+          <ul className="ay-pasos ay-moverse">
+            <li>
+              En la computadora el mapa siempre está detrás. Cada sección (Operación, Expedientes,
+              Servicios, Campo, Resultados) se abre como un panel encima, sin mover el mapa.
+            </li>
+            <li>
+              La barra de la izquierda tiene un color por sección; el mismo color aparece arriba del
+              panel. Al volver a una sección, se abre donde la dejaste. Tocar otra vez la sección en
+              la que estás lleva a su inicio.
+            </li>
+            <li>
+              Arriba del panel: <strong>ampliar</strong> (para tablas y cifras),{' '}
+              <strong>plegar</strong> (ver el mapa completo; una pestaña lo vuelve a abrir) y{' '}
+              <strong>cerrar</strong> (vuelve al mapa).
+            </li>
+            <li>
+              Con teclado: <kbd>1</kbd> a <kbd>6</kbd> cambian de sección, <kbd>/</kbd> busca,{' '}
+              <kbd>M</kbd> pliega el panel, <kbd>Esc</kbd> lo cierra y <kbd>?</kbd> muestra todos
+              los atajos.
+            </li>
+            <li>En el celular cada sección ocupa la pantalla y se cambia con la barra de abajo.</li>
+          </ul>
+        </section>
+        <section
+          className="pr-card pr-card-pad ay"
+          style={{ marginTop: 20 }}
           aria-labelledby="ay-faq"
         >
           <h2 id="ay-faq">Preguntas frecuentes</h2>

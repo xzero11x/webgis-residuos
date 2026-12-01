@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, CornerDownLeft, Home, MapPin, Route, Search, User, X } from 'lucide-react';
 import { management } from '@/features/gestion/api';
 import { ApiError } from '@/lib/api';
+import { usesCloudflareSession } from '@/config/env';
 import {
   useBaguaMasterRoutes,
   useBaguaMasterSearch,
@@ -133,7 +134,9 @@ export function UniversalSearch() {
     retry: false,
     gcTime: 0,
   });
-  const places = useBaguaMasterSearch(open && term.length >= 2 ? term : '');
+  const places = useBaguaMasterSearch(
+    !usesCloudflareSession && open && term.length >= 2 ? term : '',
+  );
   const routes = useBaguaMasterRoutes(open && term.length >= 2);
 
   const options = useMemo<Option[]>(() => {
@@ -147,13 +150,11 @@ export function UniversalSearch() {
         icon: <User size={15} />,
         title: <Mark text={p.nombre} term={term} />,
         detail: [
-          p.tipo === 'juridica' ? 'Jurídica' : 'Natural',
-          p.documento ? `Doc. ${p.documento}` : null,
+          p.documento ? `${p.tipo === 'juridica' ? 'RUC' : 'DNI'} ${p.documento}` : null,
           p.predios === 1 ? '1 predio' : `${p.predios} predios`,
         ]
           .filter(Boolean)
           .join(' · '),
-        chip: p.sintetica ? { label: 'Ficticia', tone: 'violet' } : undefined,
         open: () => `/bagua-master?persona=${p.id}`,
         alt: { label: 'Expediente', to: `/bagua-master/expedientes/persona/${p.id}` },
       });
@@ -164,18 +165,12 @@ export function UniversalSearch() {
         key: `predio-${p.id}`,
         group: 'Predios',
         icon: <Home size={15} />,
-        title: (
-          <>
-            <span className="mono">
-              <Mark text={p.codigo} term={term} />
-            </span>{' '}
-            · <Mark text={p.direccion} term={term} />
-          </>
-        ),
-        detail: [p.sector || 'Sector sin información', p.uso, p.archivado ? 'Archivado' : null]
+        title: <Mark text={p.direccion} term={term} />,
+        detail: [p.uso, p.sector, p.archivado ? 'Archivado' : null, p.codigo]
           .filter(Boolean)
           .join(' · '),
-        chip: locationChip(p.estado_ubicacion),
+        // Solo se avisa cuando la ubicación no está confirmada.
+        chip: p.estado_ubicacion === 'verificada' ? undefined : locationChip(p.estado_ubicacion),
         open: () => (inExpedientes ? dossier : openMap),
         alt: inExpedientes
           ? { label: 'Ver en mapa', to: openMap }
@@ -192,7 +187,7 @@ export function UniversalSearch() {
             <span className="mono">{u.codigo}</span> · <Mark text={u.nombre} term={term} />
           </>
         ),
-        detail: `${u.tipo === 'seccion' ? 'Sección' : 'Unidad'} del predio ${u.predio_codigo} · ${u.direccion}`,
+        detail: `Dentro de ${u.direccion}`,
         open: () => `/bagua-master?predio=${u.predio_id}&unidad=${u.id}`,
         alt: { label: 'Expediente', to: `/bagua-master/expedientes/predio/${u.predio_id}` },
       });
@@ -202,14 +197,10 @@ export function UniversalSearch() {
     for (const r of matchedRoutes.slice(0, 4))
       list.push({
         key: `ruta-${r.codigo}`,
-        group: 'Rutas documentales',
+        group: 'Rutas',
         icon: <Route size={15} />,
         title: <Mark text={r.nombre} term={term} />,
-        detail: `${r.codigo} · trazado DWG · horario y vigencia sin confirmar`,
-        chip: {
-          label: r.estado === 'georreferenciada' ? 'Georreferenciada' : 'En revisión',
-          tone: r.estado === 'georreferenciada' ? 'info' : 'warn',
-        },
+        detail: r.sectores.length ? r.sectores.slice(0, 3).join(' · ') : 'Ruta de recolección',
         open: () => `/bagua-master?explorar=rutas&ruta=${encodeURIComponent(r.codigo)}`,
       });
     for (const item of places.data?.slice(0, 6) ?? [])
@@ -218,10 +209,7 @@ export function UniversalSearch() {
         group: 'Calles y lugares',
         icon: <MapPin size={15} />,
         title: <Mark text={item.nombre} term={term} />,
-        detail:
-          item.tabla === 'lugar'
-            ? `${item.tipo?.replace(/_/g, ' ') ?? 'Lugar'} · Overture Maps`
-            : 'Calle · Overture Maps',
+        detail: item.tabla === 'lugar' ? (item.tipo?.replace(/_/g, ' ') ?? 'Lugar') : 'Calle',
         open: () =>
           `/bagua-master?${new URLSearchParams({
             lugar: `${item.tabla}:${item.id}`,
@@ -291,8 +279,16 @@ export function UniversalSearch() {
           autoComplete="off"
           spellCheck={false}
           value={value}
-          placeholder="Buscar predio, persona, ruta o lugar…"
-          aria-label="Buscar predio, persona, unidad, ruta, calle o lugar"
+          placeholder={
+            usesCloudflareSession
+              ? 'Buscar predio o ruta…'
+              : 'Buscar predio, persona, ruta o lugar…'
+          }
+          aria-label={
+            usesCloudflareSession
+              ? 'Buscar predio o ruta'
+              : 'Buscar predio, persona, unidad, ruta, calle o lugar'
+          }
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}
@@ -337,7 +333,7 @@ export function UniversalSearch() {
               </strong>
               <ul>
                 <li>
-                  <Home size={14} /> Predio por código, dirección o sector
+                  <Home size={14} /> Casa por dirección o código
                 </li>
                 {session.data && session.data.rol !== 'consulta' && (
                   <li>
@@ -345,7 +341,7 @@ export function UniversalSearch() {
                   </li>
                 )}
                 <li>
-                  <Route size={14} /> Ruta documental o sector
+                  <Route size={14} /> Ruta o sector
                 </li>
                 <li>
                   <MapPin size={14} /> Calle o lugar del mapa

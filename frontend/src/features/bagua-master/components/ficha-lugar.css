@@ -1,0 +1,224 @@
+/* Ficha única de predio o persona: lo importante arriba, en bloques cortos y sin jerga. */
+.fl {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.fl-head {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 8px;
+  padding: 14px 10px 12px 20px !important;
+  border-bottom: 1px solid var(--border);
+}
+.fl-back {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  justify-self: start;
+  margin: 0 0 6px -6px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.fl-back:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.fl-title h2 {
+  margin: 0;
+  font-size: 20px !important;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.fl-title h2:focus {
+  outline: none;
+}
+.fl-title p {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.fl-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fl-sec {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.fl-sec:last-of-type {
+  border-bottom: 0;
+}
+.fl-sec h3 {
+  margin: 0 0 8px !important;
+  color: var(--muted-foreground);
+  font-size: 12px !important;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.fl-sec p {
+  margin: 0;
+}
+.fl-sec p + p {
+  margin-top: 6px;
+}
+.fl-muted {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.fl-list {
+  display: grid;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.fl-list button,
+.fl-list a {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px !important;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground) !important;
+  font: inherit;
+  text-align: left;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+.fl-list button:hover,
+.fl-list a:hover {
+  background: var(--muted);
+}
+.fl-list span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fl-list strong {
+  font-weight: 500;
+}
+.fl-list small {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+.fl-list svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.fl-next {
+  margin-bottom: 10px !important;
+}
+.fl-schedule {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fl-schedule li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.fl-schedule li strong {
+  font-weight: 500;
+}
+.fl-schedule li span:not(.fl-dot) {
+  color: var(--muted-foreground);
+}
+.fl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+.fl-schedule .fl-time {
+  min-width: 44px;
+  color: var(--foreground) !important;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.fl-notice {
+  margin-top: 10px !important;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+.fl-notice strong {
+  font-weight: 500;
+}
+.fl-flag {
+  margin: 12px 20px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--status-review-bg);
+  color: var(--status-review-fg);
+  font-size: 13px;
+}
+.fl-flag.is-ok {
+  background: var(--status-verified-bg);
+  color: var(--status-verified-fg);
+}
+.fl-code {
+  margin: 0;
+  padding: 4px 20px 16px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.fl-foot {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 20px max(12px, env(safe-area-inset-bottom)) !important;
+  border-top: 1px solid var(--border);
+}
+.fl-foot .fl-link {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px !important;
+  margin: 0 !important;
+  color: var(--foreground) !important;
+  font-size: 13px !important;
+  font-weight: 500;
+  text-decoration: none !important;
+}
+.fl-foot .fl-link:hover {
+  text-decoration: underline !important;
+}
+.bm-predio-marker.is-muted {
+  opacity: 0.5;
+}
+/* Ficha del mapa (edificio, calle, lugar): lo técnico va plegado al final. */
+.bm-tech {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.bm-tech summary {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  cursor: pointer;
+}

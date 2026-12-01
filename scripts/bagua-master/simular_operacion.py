@@ -154,6 +154,7 @@ class Gen:
     def __init__(self, seed):
         self.r = random.Random(seed)
         self.used_dni = set()
+        self.used_juridicas = set()
 
     def persona(self):
         r = self.r
@@ -186,7 +187,16 @@ class Gen:
                           num2=r.randint(301, 399))
 
     def juridica(self):
-        return self.r.choice(JURIDICAS).format(a=self.r.choice(EPONIMOS))
+        # Razones sociales únicas: dos empresas con el mismo nombre confunden en la búsqueda.
+        name = ''
+        for _ in range(40):
+            name = self.r.choice(JURIDICAS).format(a=self.r.choice(EPONIMOS))
+            if name not in self.used_juridicas:
+                break
+        while name in self.used_juridicas:
+            name = self.r.choice(JURIDICAS).format(a=f'{self.r.choice(APELLIDOS)} e Hijos')
+        self.used_juridicas.add(name)
+        return name
 
 
 # ---------------------------------------------------------------- territorio
@@ -441,7 +451,7 @@ def main():
         rec_route[i] = code
     rest = [i for i in range(len(candidates)) if i not in org_sel and i not in rec_route]
     rng.shuffle(rest)
-    chosen = sorted(org_sel | set(rec_route) | set(rest[:260]))
+    chosen = sorted(org_sel | set(rec_route) | set(rest))
     print(f'  {len(chosen)} predios simulados ({len(org_sel)} orgánicos, {len(rec_route)} reciclables)', flush=True)
 
     # ---- predios, personas y vínculos

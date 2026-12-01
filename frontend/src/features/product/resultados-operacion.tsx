@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
-import { env } from '@/config/env';
+import { env, usesCloudflareSession } from '@/config/env';
 import { management, showDay, type User } from '@/features/gestion/api';
 
 // Resultados de la operación: participación en los programas selectivos, kilos recolectados,
@@ -255,28 +256,32 @@ export function ResultadosOperacion({ user }: { user: User }) {
             </tbody>
           </table>
 
-          <h3 className="ro-sub">
-            Valorización por actor ·{' '}
-            {totalVal.toLocaleString('es-PE', { maximumFractionDigits: 1 })} t
-          </h3>
-          <table className="ro-tabla">
-            <tbody>
-              {data.valorizacion.map((v) => (
-                <tr key={`${v.actor}-${v.material}`}>
-                  <th scope="row">
-                    {v.material}
-                    <span className="ro-nota"> · {v.actor}</span>
-                  </th>
-                  <td>{v.toneladas.toLocaleString('es-PE', { maximumFractionDigits: 2 })} t</td>
-                  <td className="ro-nota">{v.comprobantes} comprob.</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {!!data.valorizacion.length && (
+            <h3 className="ro-sub">
+              Valorización por actor ·{' '}
+              {totalVal.toLocaleString('es-PE', { maximumFractionDigits: 1 })} t
+            </h3>
+          )}
+          {!!data.valorizacion.length && (
+            <table className="ro-tabla">
+              <tbody>
+                {data.valorizacion.map((v) => (
+                  <tr key={`${v.actor}-${v.material}`}>
+                    <th scope="row">
+                      {v.material}
+                      <span className="ro-nota"> · {v.actor}</span>
+                    </th>
+                    <td>{v.toneladas.toLocaleString('es-PE', { maximumFractionDigits: 2 })} t</td>
+                    <td className="ro-nota">{v.comprobantes} comprob.</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </section>
       </div>
 
-      {user.rol !== 'consulta' && (
+      {user.rol !== 'consulta' && !usesCloudflareSession && (
         <section className="ro-bloque" aria-labelledby="h-ro-padron">
           <h3 id="h-ro-padron">Padrón de participantes (formato MINAM)</h3>
           <div className="ro-descargas">
@@ -334,7 +339,7 @@ function DrillSheet({ drill, onClose }: { drill: Drill; onClose: () => void }) {
         siguiente: boolean;
       }>(`/resultados/visitas?${params}`, 'GET', undefined, signal),
   });
-  return (
+  return createPortal(
     <div className="ro-drill" role="dialog" aria-modal="true" aria-label={drill.titulo}>
       <div className="ro-drill-panel">
         <header>
@@ -372,6 +377,7 @@ function DrillSheet({ drill, onClose }: { drill: Drill; onClose: () => void }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

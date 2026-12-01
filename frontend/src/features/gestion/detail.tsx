@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { management, localDay, showDay, type Detail, type Person, type User } from './api';
 import { useWorkspaceEdits } from './workspace-edits-context';
-import { PredioArchive } from './predio-archive';
 import { historyLabels } from './labels';
 
 type Save = (path: string, data: unknown) => Promise<unknown>;
@@ -180,7 +179,6 @@ export function PredioDetail({
         <span>Datos sintéticos</span>
         <span>Ubicación {p.estado_ubicacion}</span>
       </div>
-      {user.rol === 'administrador' && <PredioArchive predio={p} />}
       <div className="gm-tabs" role="tablist" aria-label="Secciones del predio">
         {['Resumen', 'Personas', 'Servicios', 'Entregas', 'Historial', 'Unidades'].map((name) => (
           <button

@@ -13,7 +13,8 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import { management, type User } from '@/features/gestion/api';
+import { management, showDay, type User } from '@/features/gestion/api';
+import { usesCloudflareSession } from '@/config/env';
 import { formatDays } from '@/features/bagua-master/components/service-format';
 import { SessionGate } from './session';
 import { DeliveryForm } from './delivery-form';
@@ -68,7 +69,176 @@ const limaToday = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 
 export function CampoPage() {
-  return <SessionGate>{(user) => <Campo user={user} />}</SessionGate>;
+  return (
+    <SessionGate>
+      {(user) => (usesCloudflareSession ? <CampoMuestra user={user} /> : <Campo user={user} />)}
+    </SessionGate>
+  );
+}
+
+type MuestraCampo = Omit<Route, 'participantes'> & {
+  participantes: Pick<
+    Participant,
+    | 'direccion'
+    | 'historial'
+    | 'horaEstimada'
+    | 'participacionId'
+    | 'predioCodigo'
+    | 'predioId'
+    | 'resultado'
+    | 'sector'
+  >[];
+};
+
+function CampoMuestra({ user }: { user: User }) {
+  const [kind, setKind] = useState<Kind>('organicos');
+  const [filter, setFilter] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const client = useQueryClient();
+  const writable = user.rol !== 'consulta';
+  const query = useQuery({
+    queryKey: ['gestion', 'campo-muestra', kind],
+    queryFn: ({ signal }) =>
+      management<MuestraCampo>(`/campo?servicio=${kind}`, 'GET', undefined, signal),
+  });
+  const people = query.data?.participantes ?? [];
+  const save = useMutation({
+    mutationFn: (body: {
+      participacionId: string;
+      resultado: Result;
+      entregas: Participant['entregas'];
+      clave: string;
+    }) => management('/visitas', 'POST', { ...body, fecha: query.data?.fecha }),
+    onSuccess: async () => {
+      setOpen(null);
+      await client.invalidateQueries({ queryKey: ['gestion'] });
+    },
+  });
+  const submit = (
+    participacionId: string,
+    resultado: Result,
+    entregas: Participant['entregas'] = [],
+  ) => save.mutate({ participacionId, resultado, entregas, clave: crypto.randomUUID() });
+  const term = filter.trim().toLowerCase();
+  const visible = people.filter((p) =>
+    [p.direccion, p.predioCodigo, p.sector].some((v) => v?.toLowerCase().includes(term)),
+  );
+  return (
+    <div className="pr-page pr-embed cp-page">
+      <div className="pr-container cp-container">
+        <header className="cp-head">
+          <h1>Recorrido de campo</h1>
+          <p>
+            {writable
+              ? 'Registra visitas en el recorrido simulado.'
+              : 'Consulta el último recorrido simulado de cada servicio.'}
+          </p>
+          <div className="pr-segmented" role="group" aria-label="Servicio">
+            {(['organicos', 'reciclables'] as const).map((k) => (
+              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                {k === 'organicos' ? 'Orgánicos' : 'Reciclables'}
+              </button>
+            ))}
+          </div>
+          {query.data && (
+            <p>
+              {showDay(query.data.fecha)} · {people.length} predios en el recorrido
+            </p>
+          )}
+          {query.data?.programas.map((p) => (
+            <p key={p.id} className="cp-programa">
+              <Clock3 size={14} aria-hidden="true" /> {p.nombre} · {p.horaInicio}–{p.horaFin}
+            </p>
+          ))}
+        </header>
+        {query.isPending && <p role="status">Cargando el recorrido…</p>}
+        {query.isError && <p role="alert">No se pudo cargar el recorrido.</p>}
+        {save.isError && (
+          <p role="alert" className="cp-error">
+            {save.error.message}
+          </p>
+        )}
+        {save.isSuccess && <p role="status">Visita guardada.</p>}
+        {query.data && (
+          <>
+            <label className="cp-buscar">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Buscar en el recorrido"
+                placeholder="Dirección, código o sector"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </label>
+            {!visible.length && <p>Sin predios para esta consulta.</p>}
+            <ul className="cp-lista" data-testid="cp-lista">
+              {visible.map((p) => (
+                <li key={p.participacionId} className={p.resultado ? `is-${p.resultado}` : ''}>
+                  <div className="cp-fila">
+                    <span className="cp-hora">{p.horaEstimada ?? '—'}</span>
+                    <div className="cp-datos">
+                      <strong>
+                        <Link to={`/bagua-master/expedientes/predio/${p.predioId}`}>
+                          {p.direccion}
+                        </Link>
+                      </strong>
+                      <span>
+                        {p.predioCodigo} {p.sector ? `· ${p.sector}` : ''}
+                      </span>
+                      <span className="cp-historial" aria-label="Últimas visitas">
+                        {[...p.historial].reverse().map((r, i) => (
+                          <i key={i} className={`pr-visita is-${r}`} title={RESULT_LABEL[r]} />
+                        ))}
+                      </span>
+                    </div>
+                    <span className="pr-chip">
+                      {p.resultado ? RESULT_LABEL[p.resultado] : 'Pendiente'}
+                    </span>
+                  </div>
+                  {writable &&
+                    !p.resultado &&
+                    (open === p.participacionId ? (
+                      <DeliveryForm
+                        kind={kind}
+                        saving={save.isPending}
+                        onCancel={() => setOpen(null)}
+                        onSave={(entregas) => submit(p.participacionId, 'entrego', entregas)}
+                      />
+                    ) : (
+                      <div className="cp-acciones">
+                        <button
+                          type="button"
+                          className="is-ok"
+                          disabled={save.isPending}
+                          onClick={() => setOpen(p.participacionId)}
+                        >
+                          Entregó
+                        </button>
+                        <button
+                          type="button"
+                          disabled={save.isPending}
+                          onClick={() => submit(p.participacionId, 'no_entrego')}
+                        >
+                          No entregó
+                        </button>
+                        <button
+                          type="button"
+                          disabled={save.isPending}
+                          onClick={() => submit(p.participacionId, 'ausente')}
+                        >
+                          Ausente
+                        </button>
+                      </div>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function Campo({ user }: { user: User }) {

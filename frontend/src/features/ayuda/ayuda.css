@@ -48,3 +48,13 @@
 .ay-roles {
   flex-wrap: wrap;
 }
+.ay-moverse {
+  list-style: disc;
+}
+.ay-moverse kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

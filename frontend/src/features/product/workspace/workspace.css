@@ -1,0 +1,745 @@
+/* Espacio de trabajo: mapa fijo detrás, secciones en paneles flotantes y barra lateral.
+   El blanco y negro sigue siendo la base; el color identifica la sección (barra lateral,
+   cabecera del panel, títulos) y el estado (en ruta, terminado, con problema). */
+
+:root {
+  --accent-explorar: #0070f3;
+  --accent-operacion: #059669;
+  --accent-expedientes: #7c3aed;
+  --accent-servicios: #0891b2;
+  --accent-campo: #ea580c;
+  --accent-resultados: #ca8a04;
+  --accent-ayuda: #db2777;
+  --accent-administracion: #475569;
+  --pr-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-theme='dark'] {
+  --accent-explorar: #3b8eff;
+  --accent-operacion: #10b981;
+  --accent-expedientes: #a78bfa;
+  --accent-servicios: #22b8d6;
+  --accent-campo: #fb8a3c;
+  --accent-resultados: #eab308;
+  --accent-ayuda: #f472b6;
+  --accent-administracion: #94a3b8;
+}
+
+/* ---------------------------------------------------------------- Estructura de escritorio */
+.pr-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.pr-workspace {
+  --pr-panel-inset: 0px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.pr-workspace > .bm-map-workspace {
+  position: absolute;
+  inset: 0;
+}
+.pr-map-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: #f6f1e7;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.pr-route {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------------- Barra lateral */
+.pr-rail {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  width: 80px;
+  flex-shrink: 0;
+  padding: 10px 6px;
+  border-right: 1px solid var(--border);
+  background: var(--background);
+}
+.pr-rail ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pr-rail-end {
+  padding-top: 10px !important;
+  border-top: 1px solid var(--border);
+}
+.pr-rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 7px 2px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.pr-rail-item.is-small {
+  padding-block: 5px 4px;
+  font-size: 10px;
+}
+.pr-rail-icon,
+.pr-rail-label {
+  position: relative;
+  z-index: 1;
+}
+.pr-rail-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-rail-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--accent);
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    transform 0.18s var(--pr-ease);
+}
+.pr-rail-item.is-small .pr-rail-icon {
+  height: 26px;
+}
+.pr-rail-item:hover {
+  color: var(--foreground);
+}
+.pr-rail-item:hover .pr-rail-icon {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  transform: translateY(-1px);
+}
+.pr-rail-item.is-active {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.pr-rail-item.is-active .pr-rail-icon {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.pr-rail-active {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.pr-rail-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(0 112 243 / 35%);
+}
+.pr-rail-tip {
+  position: absolute;
+  z-index: 70;
+  top: 50%;
+  left: calc(100% + 10px);
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 230px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: var(--shadow-panel);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.12s,
+    transform 0.12s var(--pr-ease);
+}
+.pr-rail-tip strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pr-rail-tip kbd,
+.pr-shortcuts kbd {
+  justify-self: start;
+  min-width: 20px;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentcolor 16%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+.pr-rail-item:hover .pr-rail-tip,
+.pr-rail-item:focus-visible .pr-rail-tip {
+  opacity: 1;
+  transform: translate(0, -50%);
+  transition-delay: 0.25s;
+}
+
+/* -------------------------------------------------------------------- Panel de la sección */
+.pr-panel {
+  position: absolute;
+  z-index: 25;
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100% - 180px));
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow:
+    var(--shadow-panel),
+    0 24px 48px -24px rgb(0 0 0 / 28%);
+  transition: width 0.34s var(--pr-ease);
+}
+.pr-panel.is-wide {
+  width: min(1200px, calc(100% - 110px));
+}
+.pr-panel::before {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  transition: background-color 0.3s;
+}
+.pr-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 11px 8px 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 5%, var(--background));
+  transition: background-color 0.3s;
+}
+.pr-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  transition: background-color 0.3s;
+}
+.pr-panel-title {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 34px;
+}
+.pr-panel-title > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pr-panel-title strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-panel-title small {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-panel-actions {
+  display: flex;
+  gap: 2px;
+}
+.pr-panel-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+.pr-panel-button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.pr-panel-button:focus-visible,
+.pr-panel-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(0 112 243 / 35%);
+}
+.pr-panel-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.pr-panel-content {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  container: panel / inline-size;
+}
+/* Dentro del panel la página no se desplaza por su cuenta: lo hace el panel. */
+.pr-panel-content > .pr-page {
+  flex: 1 0 auto;
+  min-height: auto;
+  overflow: visible;
+}
+.pr-panel .pr-container {
+  max-width: none;
+  padding: 18px 22px 40px;
+}
+.pr-panel.is-wide .pr-container {
+  max-width: 1200px;
+}
+.pr-panel .pr-page-head {
+  margin-bottom: 16px;
+}
+.pr-panel .pr-page-head h1 {
+  font-size: 22px;
+  letter-spacing: -0.025em;
+}
+.pr-panel .pr-eyebrow {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pr-panel .pr-segmented [aria-pressed='true'] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Panel plegado: una pestaña con el color de la sección para volver a abrirlo. */
+.pr-panel-tab {
+  position: absolute;
+  z-index: 25;
+  top: 60px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: var(--shadow-panel);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pr-panel-tab > svg:first-child {
+  color: var(--accent);
+}
+.pr-panel-tab > svg:last-child {
+  color: var(--muted-foreground);
+}
+
+/* ------------------------------------------- Lo que flota sobre el mapa se corre con el panel */
+.pr-workspace .bm-style-trigger,
+.pr-workspace .bm-info,
+.pr-workspace .bm-badge,
+.pr-workspace .bm-height-notice {
+  transition: left 0.34s var(--pr-ease);
+}
+.pr-workspace .bm-style-trigger,
+.pr-workspace .bm-badge,
+.pr-workspace .bm-height-notice {
+  left: calc(var(--pr-panel-inset) + 12px);
+}
+.pr-workspace .bm-info {
+  left: clamp(12px, calc(var(--pr-panel-inset) + 12px), calc(100% - 360px));
+}
+.pr-workspace .bm-stage:has(.bm-info) .bm-height-notice {
+  left: calc(var(--pr-panel-inset) + 372px);
+}
+/* Con el panel ancho queda solo una franja de mapa: sin rótulos que no caben. */
+.pr-workspace:has(.pr-panel.is-wide) .bm-badge,
+.pr-workspace:has(.pr-panel.is-wide) .bm-style-trigger,
+.pr-workspace:has(.pr-panel.is-wide) .bm-height-notice,
+.pr-workspace:has(.pr-panel.is-wide) .bm-map .maplibregl-ctrl-bottom-right {
+  display: none;
+}
+
+/* --------------------------------- Ficha del predio, persona o unidad: flota a la derecha */
+@media (min-width: 768px) {
+  .bm-map-workspace .bm-predio-inspector {
+    position: absolute;
+    z-index: 20;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: 384px;
+    border: 0;
+    border-radius: 14px;
+    box-shadow:
+      var(--shadow-panel),
+      0 24px 48px -24px rgb(0 0 0 / 28%);
+    overflow: hidden;
+    animation: pr-from-right 0.32s var(--pr-ease);
+  }
+  .bm-map-workspace .bm-spatial-review.is-expanded {
+    width: min(620px, 60%);
+  }
+  .bm-map-workspace .bm-stage .bm-controls,
+  .bm-map-workspace .bm-stage .maplibregl-ctrl-bottom-right {
+    transition: right 0.32s var(--pr-ease);
+  }
+  .bm-map-workspace:has(.bm-predio-inspector) .bm-stage .bm-controls {
+    right: 408px;
+  }
+  .bm-map-workspace:has(.bm-predio-inspector) .bm-stage .maplibregl-ctrl-bottom-right {
+    right: 396px;
+  }
+  .bm-map-workspace:has(.bm-spatial-review.is-expanded) .bm-stage .bm-controls {
+    right: calc(min(620px, 60%) + 24px);
+  }
+  /* El mapa ya no se achica con la ficha: las vistas quedan centradas en la parte visible. */
+  .bm-map-workspace:has(.bm-predio-inspector) .bm-stage .bm-explore-views {
+    left: calc((100% - 396px) / 2);
+    transform: translateX(-50%);
+  }
+  .bm-map-workspace:has(.bm-predio-inspector) .bm-stage .bm-style-trigger {
+    top: 12px;
+  }
+}
+@keyframes pr-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pr-welcome {
+  animation: pr-rise 0.28s var(--pr-ease);
+}
+@media (min-width: 768px) {
+  .bm-info {
+    animation: pr-rise 0.28s var(--pr-ease);
+  }
+}
+
+/* ------------------------------------------------------------------ Operación sobre el mapa */
+.op-mapa.is-principal {
+  position: static;
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent-operacion) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent-operacion) 6%, var(--background));
+  font-size: 13px;
+  line-height: 1.5;
+}
+.op-mapa.is-principal p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+.op-mapa.is-principal p svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-operacion);
+}
+.op-mapa.is-principal .op-mapa-leyenda {
+  position: static;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 12px;
+}
+.op-mapa.is-principal button {
+  justify-self: start;
+}
+
+/* --------------------------------- Celular: la bienvenida no tapa el mapa (la barra de abajo
+   ya lleva a cada sección); queda el título y el resumen del día. */
+@media (max-width: 767px) {
+  .pr-route .pr-welcome {
+    padding: 12px 44px 12px 14px;
+  }
+  .pr-route .pr-welcome h2 {
+    margin: 0;
+    font-size: 14px;
+  }
+  .pr-route .pr-welcome > p,
+  .pr-route .pr-welcome > ul {
+    display: none;
+  }
+  .pr-route .pr-welcome-hoy {
+    margin-top: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+}
+
+/* ------------------------------------------------------------ Celular: barra inferior */
+@media (max-width: 899px) {
+  .pr-tabbar a {
+    position: relative;
+    transition: color 0.15s;
+  }
+  .pr-tabbar a svg {
+    color: var(--accent);
+    opacity: 0.75;
+    transition:
+      opacity 0.15s,
+      transform 0.2s var(--pr-ease);
+  }
+  .pr-tabbar a[aria-current='page'] svg {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  .pr-tabbar a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 28%;
+    right: 28%;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--accent);
+  }
+}
+
+/* --------------------------------------------------------------- Lista de atajos */
+.pr-shortcuts-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 28%);
+  backdrop-filter: blur(2px);
+}
+.pr-shortcuts {
+  width: min(440px, 100%);
+  padding: 18px 20px 20px;
+  border-radius: 14px;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-panel);
+}
+.pr-shortcuts header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pr-shortcuts h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pr-shortcuts p {
+  margin: 4px 0 14px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.pr-shortcuts dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.pr-shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.pr-shortcuts dt kbd {
+  margin: 0;
+}
+.pr-shortcuts dd {
+  margin: 0;
+}
+
+/* ------------------------- El contenido del panel se acomoda a su ancho, no al de la ventana.
+   El prefijo .pr-panel-content gana a las reglas de cada sección, que se cargan después. */
+@container panel (max-width: 1023px) {
+  .pr-panel-content .pr-dossier-hero,
+  .pr-panel-content .pr-dossier-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pr-panel-content .pr-dossier-aside {
+    position: static;
+  }
+  .pr-panel-content .pr-minimap {
+    min-height: 220px;
+  }
+}
+@container panel (max-width: 1000px) {
+  .pr-panel-content .gm-workspace {
+    padding: 24px 20px;
+  }
+  .pr-panel-content .gm-padron {
+    gap: 20px;
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .pr-panel-content .gm-facts > div {
+    grid-template-columns: 100px 1fr;
+    gap: 10px;
+  }
+}
+@container panel (max-width: 980px) {
+  .pr-panel-content .op-dia {
+    grid-template-columns: 1fr;
+  }
+  .pr-panel-content .op-mapa {
+    position: relative;
+    top: 0;
+    order: -1;
+  }
+  .pr-panel-content .op-mapa-lienzo {
+    height: 320px;
+  }
+}
+@container panel (max-width: 900px) {
+  .pr-panel-content .ci {
+    grid-template-columns: 1fr;
+  }
+  .pr-panel-content .ci-meses ul {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .pr-panel-content .ci-meses button {
+    white-space: nowrap;
+  }
+}
+@container panel (max-width: 767px) {
+  .pr-panel-content .pr-row {
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+  }
+  .pr-panel-content .pr-row.is-head {
+    display: none;
+  }
+  .pr-panel-content .pr-row > :nth-child(3) {
+    grid-column: 1;
+  }
+  .pr-panel-content .gm-workspace {
+    padding: 20px 16px;
+  }
+  .pr-panel-content .gm-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@container panel (max-width: 640px) {
+  .pr-panel-content .op-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-panel-content .op-kpi {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  .pr-panel-content .op-kpi:nth-child(-n + 2) {
+    border-top: 0;
+  }
+  .pr-panel-content .op-kpi:nth-child(even) {
+    border-left: 1px solid var(--border);
+  }
+  .pr-panel-content .op-kpi strong {
+    font-size: 22px;
+  }
+  .pr-panel-content .op-aviso-lista li {
+    flex-direction: column;
+  }
+  .pr-panel-content .pr-participa-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container panel (max-width: 599px) {
+  .pr-panel-content .pr-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-panel,
+  .pr-rail-icon,
+  .pr-workspace .bm-style-trigger,
+  .pr-workspace .bm-info,
+  .pr-workspace .bm-badge,
+  .pr-workspace .bm-height-notice {
+    transition: none;
+  }
+  .bm-map-workspace .bm-predio-inspector,
+  .pr-welcome,
+  .bm-info {
+    animation: none;
+  }
+}

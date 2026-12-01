@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, Keyboard, X } from 'lucide-react';
 import { codeFromScan, isValidCode, normalizeCode } from './codigo-qr';
 import './qr.css';
@@ -101,7 +102,7 @@ export function QrScanner({
 
   const manualCode = normalizeCode(manual);
   const manualValid = isValidCode(manualCode);
-  return (
+  return createPortal(
     <div
       className="qr-scan"
       role="dialog"
@@ -161,6 +162,7 @@ export function QrScanner({
           )}
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

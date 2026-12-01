@@ -6,6 +6,139 @@ ver el último corte «Producto visible y recorridos reales». Los cierres técn
 anteriores son evidencia histórica, no sustituyen validación de usabilidad ni
 aceptación municipal. Los registros administrativos de prueba son sintéticos.
 
+## Mapa fijo, paneles flotantes y navegación por secciones · 01/12/2026
+
+- [x] En escritorio (≥ 900 px) el mapa queda fijo detrás de todo. Cada sección se abre
+      como panel flotante animado (Framer Motion, `motion@12.23.24`) que se puede ampliar,
+      plegar a una pestaña o cerrar. Al abrir o cerrar el panel el mapa no cambia de tamaño
+      ni se mueve. Las fichas de predio, persona y unidad flotan a la derecha. Los controles
+      del mapa se corren lo justo para no quedar tapados.
+- [x] La barra lateral tiene un color por sección, con indicador animado y descripción
+      emergente. Volver a una sección retoma la última página abierta en ella. Atajos: `1`–`6`,
+      `/`, `M`, `Esc` y `?`. La ayuda explica cómo moverse. En el celular cada sección ocupa
+      la pantalla, con transición, y la barra inferior conserva los colores.
+- [x] Operación dibuja las rutas del día sobre el mapa principal, coloreadas por situación;
+      elegir una ruta la encuadra junto al panel. El contenido del panel se acomoda a su
+      ancho con consultas de contenedor. El detalle de visitas y el escáner QR se dibujan
+      sobre toda la pantalla.
+- [x] Pruebas: tipos, lint, formato y 187 pruebas unitarias. Las especificaciones de BAGUA
+      MASTER, operación, operación diaria, QR y archivos/reportes se repitieron contra
+      Docker: 80 aprobadas. Las únicas fallas fueron de credenciales: esperan 401 y el
+      acceso libre local responde 200. Con el acceso libre desactivado, las tres
+      especificaciones de credenciales aprobaron 15 de 15.
+
+## Primer incremento serverless de Cloudflare · 01/12/2026
+
+- [x] Compilación independiente para Workers Static Assets. El visor de BAGUA MASTER
+      cargó a 1360 px y 390 px en Chromium contra Wrangler local, recibió teselas PMTiles
+      con HTTP 206 y no hizo solicitudes a otros servidores durante esa carga.
+- [x] Comparación byte a byte de rangos explícitos, abiertos y de sufijo, HTTP 416 en
+      rango inválido y verificación de glifos, ruta profunda de la SPA y respuesta 503
+      para las funciones de API pendientes.
+- [x] Dos migraciones D1 y carga local desde la API cartográfica de Docker. El mismo
+      `GET /api/bagua-master/rutas/mapa` devolvió las 7 rutas, 942 flechas y 31 marcadores
+      con geometrías y propiedades iguales a PostgreSQL/PostGIS. La importación usa
+      fragmentos para las geometrías que exceden el límite de sentencia de D1. Al
+      reimportar, se mantuvo el total de 980 elementos sin duplicados. Los datos
+      persistieron al reiniciar Wrangler, sin volver a importar.
+- [x] Docker respondió HTTP 200 en `/api/ready` durante las pruebas del Worker. Compose,
+      la API Node y las migraciones PostgreSQL siguen siendo la vía de despliegue a VPS.
+      `npm run check` completó tipos, lint, formato, 187 pruebas y compilación.
+- [ ] Pendiente para una revisión alojada: portar la API de gestión y el resto de
+      cartografía dinámica, validar equivalencia de consultas espaciales y transacciones,
+      probar persistencia y permisos de extremo a extremo, y configurar el acceso privado
+      en una cuenta Cloudflare. Las pruebas de este incremento fueron locales.
+
+## Gestión inicial y acceso privado en Workers · 01/12/2026
+
+- [x] Sesión mediante código individual generado con 256 bits, cookie segura y
+      revocación al cerrar sesión, rotar el código o desactivar la cuenta. El
+      Worker valida la sesión antes de entregar el visor, activos o API.
+- [x] D1 separado para gestión, con búsqueda y expedientes de predios de prueba,
+      edición con versión, archivo reversible y catálogos con auditoría.
+      Tres migraciones aplicadas localmente. Cuatro pruebas de integración con
+      SQLite validaron permisos, concurrencia, historial y revocación.
+- [x] Chromium contra Workers local y D1 recorrió acceso privado, alta y
+      desactivación de catálogo, alta, archivo y restauración de predio y salida.
+      Los cambios de estado conservaron el historial en la base.
+- [ ] Pendientes en Workers: personas, unidades, revisión espacial, conciliación
+      e importaciones, operación, entregas, QR, reportes y el resto de la gestión.
+
+## Presentación privada alojada en Cloudflare · 01/12/2026
+
+- [x] Worker de presentación activo en
+      [BAGUA MASTER](https://bagua-master-presentacion.wa-salazar-alva.workers.dev/bagua-master),
+      en Workers Free y con dos bases D1 aisladas. El perfil remoto está declarado
+      `test` y el acceso privado está habilitado para todos los activos y la API.
+- [x] Chromium verificó el inicio con los dos perfiles, teselas HTTP 206,
+      siete rutas documentales, búsqueda del predio sintético DEMO-P001 y
+      expediente. El presentador archivó y restauró DEMO-P002 y ambos eventos
+      quedaron en D1. El perfil de consulta recibió 403 al intentar un alta.
+- [x] Una sesión anónima solo pudo llegar al formulario de ingreso. La API y las
+      teselas devolvieron 401. Los archivos JavaScript redirigieron al ingreso.
+- [x] Accesos abreviados `presentador` y `revision` activados en el Worker
+      publicado. Chromium comprobó ambos perfiles, el ingreso con y sin guiones
+      y el bloqueo de escrituras para revisión. Los accesos anteriores siguen activos.
+- [x] Actualización del frontend publicada en el mismo enlace, versión
+      `d5a2b934-1ec6-4ec9-97f5-877d7d94250f`. Se cotejó el JavaScript servido
+      con la compilación local. Chromium verificó que el mapa persiste al abrir,
+      ampliar, plegar y cerrar Expedientes en escritorio, y que la barra inferior
+      navega entre el mapa y Expedientes en móvil. Pasaron las 187 pruebas del
+      proyecto y las cinco de Cloudflare.
+- [x] Operación está visible en la versión `e7ed47d4-a2dc-4bd1-bd01-714592ef75c2`.
+      El tablero de ensayo sirve datos fechados de solo lectura. Chromium
+      verificó la selección de ruta sobre el mapa principal en escritorio y el
+      mapa del tablero en móvil con el usuario de revisión. Sin sesión devuelve 401.
+- [x] Los usuarios cortos `demo` y `ver` entran con códigos numéricos exclusivos
+      de la presentación. El Worker limita los intentos. Se verificaron ambos
+      accesos y el rechazo de escritura con `ver` en el sitio publicado.
+- [x] `npm run publicar:web` reúne la compilación, la actualización de D1, el
+      despliegue y la comprobación de versión y acceso privado en el mismo enlace.
+      Con `-- --dry-run` se verificó el paquete de 124 activos, dos enlaces D1,
+      limitación de intentos, 980 elementos documentales y una muestra de Operación.
+      Pasaron las seis pruebas de Cloudflare, incluidas la redirección y la denegación
+      de API sin sesión junto con el identificador de versión. La comprobación de
+      D1 remoto fue de solo lectura. El comando queda listo para la próxima publicación.
+
+## Secciones y muestra operativa en Cloudflare · 01/12/2026
+
+- [x] La presentación muestra los seis espacios de trabajo en escritorio y móvil.
+      Operación incluye diez programaciones. Servicios consulta asignaciones,
+      participaciones y entregas. Campo muestra el último recorrido programado de
+      Orgánicos y Reciclables. Resultados desglosa las cifras hasta sus visitas y los
+      expedientes asociados. La ficha sobre el mapa muestra la actividad del predio.
+- [x] Administración consulta catálogos y auditoría de D1 con el perfil administrador.
+      El perfil de consulta recibe HTTP 403 en auditoría y configuración de catálogos.
+- [x] Migraciones aditivas para separar la actividad importada y señalar la versión
+      activa. La conciliación conserva el identificador de origen y protege las
+      fichas editadas en D1. En SQLite se comprobó una carga de 6384 expedientes
+      con dos colisiones de código y una reimportación sin cambios en la auditoría.
+- [x] La versión `7b581c08-031f-4af2-af14-1ff26c0032bd` quedó publicada en el
+      enlace privado. D1 devolvió 6384 expedientes, 26876 visitas y 27910 entregas
+      en la versión activa, con los mismos totales de la simulación local.
+- [x] Tipos, lint, 187 pruebas del proyecto y siete pruebas de Cloudflare. Chromium
+      recorrió la presentación con administración en escritorio y consulta en móvil.
+      La API requiere sesión para consultar la muestra sintética.
+- [ ] Quedan pendientes las escrituras generales de Servicios, el QR, el port completo
+      del recorrido del vehículo, pesaje y avisos, la gestión de personas y unidades,
+      la revisión espacial, las importaciones, los reportes y el cierre mensual.
+      La presentación de ensayo sigue separada del uso institucional.
+
+## Registro de Campo y publicación desde Git · 01/12/2026
+
+- [x] Migración `0008` aplicada en D1. El registro de Campo valida la sesión y el
+      permiso, la vigencia de la participación, el estado del predio y los materiales.
+      Guarda el resultado y las entregas con responsable y fecha. Pasaron ocho
+      pruebas de Cloudflare, incluidos persistencia de la entrega, duplicados y permisos.
+- [x] En la versión alojada `876f0493-921e-4dd7-9399-852ccd6a5740`, Chromium móvil
+      registró una entrega sin medición en BG-05290. La visita quedó marcada al
+      recargar y la entrega apareció en el expediente. D1 devolvió HTTP 201 al guardar.
+- [x] El Worker privado usa una vinculación interna para consultar la cartografía
+      dinámica y la muestra de operación. El Worker de datos se publicó sin ruta
+      pública. El compilado desde Git puede usar la misma base y la misma muestra.
+- [ ] El flujo de GitHub Actions para `main` requiere credenciales del despliegue en
+      el repositorio y comprobar un push que publique en Cloudflare.
+
 ## Producto completo con simulación realista · 27/11/2026
 
 Por indicación del gerente, el producto se termina sin esperar la información oficial; lo real se

@@ -161,7 +161,7 @@ export function SpatialReview({
                 right: 65,
                 bottom: Math.round(map.getContainer().clientHeight * 0.55),
               }
-            : 60,
+            : { top: 60, bottom: 60, left: 60, right: 440 },
         maxZoom: 18,
         duration: 400,
       },

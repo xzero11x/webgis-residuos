@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management, showDay, type User } from '@/features/gestion/api';
 import { SERVICIO_NOMBRE, daysText, limaToday, shortName, type Servicio } from './tipos';
 
@@ -64,6 +65,7 @@ function changes(a: Record<string, unknown>, b: Record<string, unknown>) {
 
 export function Programacion({ user }: { user: User }) {
   const client = useQueryClient();
+  const admin = user.rol === 'administrador' && !usesCloudflareSession;
   const [editing, setEditing] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['gestion', 'programaciones'],
@@ -75,20 +77,22 @@ export function Programacion({ user }: { user: User }) {
     queryFn: ({ signal }) =>
       management<{ items: Vehiculo[] }>('/vehiculos', 'GET', undefined, signal),
     staleTime: 300_000,
+    enabled: admin,
   });
-  const admin = user.rol === 'administrador';
   return (
     <div className="op-programacion" data-testid="op-programacion">
       <div className="pr-section-head">
         <div>
           <h3>Programación de las rutas</h3>
           <p>
-            Lo que se cambia aquí llega a la consulta del vecino, a la ruta del chofer y al tablero.
-            {admin ? '' : ' Solo administración puede cambiarla.'}
+            {usesCloudflareSession
+              ? 'Días, horarios y puntos de control de las rutas de ensayo.'
+              : `Lo que se cambia aquí llega a la consulta del vecino, a la ruta del chofer y al tablero.${admin ? '' : ' Solo administración puede cambiarla.'}`}
           </p>
         </div>
       </div>
       {query.isPending && <div className="pr-skeleton" style={{ height: 240 }} />}
+      {query.isError && <p role="alert">No se pudo cargar la programación.</p>}
       <ul className="op-prog-lista">
         {query.data?.items.map((p) => (
           <li key={p.id} style={{ borderLeftColor: p.color }}>

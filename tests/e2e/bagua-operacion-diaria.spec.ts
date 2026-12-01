@@ -60,7 +60,17 @@ test.describe('Operación diaria del servicio', () => {
     await expect(board).toBeVisible({ timeout: 30_000 });
     await expect(board).toContainText('Últimos 7 días');
     await expect(page.locator('.op-ruta').first()).toBeVisible();
-    await expect(page.getByRole('img', { name: 'Mapa de las rutas de hoy' })).toBeVisible();
+    // En escritorio las rutas del día se dibujan en el mapa principal, detrás del panel.
+    await expect(page.getByTestId('op-mapa')).toContainText('Terminada');
+    await expect(page.getByTestId('pr-panel')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const map = document.querySelector('[data-testid="bagua-master-map"]');
+          return !!map && map.getAttribute('data-ready') === 'true';
+        }),
+      )
+      .toBe(true);
     await page.getByRole('button', { name: 'Cumplimiento', exact: true }).click();
     await expect(page.getByTestId('op-cumplimiento')).toContainText('Programadas');
     await page.getByRole('button', { name: 'Pesaje', exact: true }).click();

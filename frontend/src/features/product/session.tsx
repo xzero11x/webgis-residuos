@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { MapPinned } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
+import { usesCloudflareSession } from '@/config/env';
 import { management, type User } from '@/features/gestion/api';
 import { useSession } from './use-session';
 
@@ -89,7 +90,25 @@ export function SessionGate({
         <div className="pr-skeleton" style={{ height: 220, marginTop: 24 }} />
       </div>
     );
-  if (session.error instanceof ApiError && session.error.status === 401) return <LoginCard />;
+  if (session.error instanceof ApiError) {
+    if (session.error.status === 401) {
+      if (!usesCloudflareSession) return <LoginCard />;
+      return (
+        <div className="pr-container">
+          <p>Vuelve a ingresar con tu cuenta autorizada.</p>
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Volver a ingresar
+          </Button>
+        </div>
+      );
+    }
+    if (usesCloudflareSession && session.error.status === 403)
+      return (
+        <p className="pr-container" role="alert">
+          {session.error.message}
+        </p>
+      );
+  }
   if (session.isError)
     return (
       <div className="pr-container" role="alert">

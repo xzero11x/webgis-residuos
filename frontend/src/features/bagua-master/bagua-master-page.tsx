@@ -2,12 +2,13 @@ import { UnitReference } from './components/unit-reference';
 import { ExploreViews } from './components/explore-views';
 import { WorkspaceEdits } from '@/features/gestion/workspace-edits';
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
-import { PredioReference } from './components/predio-reference';
-import { PersonReference } from './components/person-reference';
+import { Navigate, useMatch, useSearchParams, type SetURLSearchParams } from 'react-router-dom';
+import { FichaPersona, FichaPredio } from './components/ficha-lugar';
+import { management } from '@/features/gestion/api';
 import { SpatialReview } from './components/spatial-review';
 import { ExploreWelcome } from '@/features/product/welcome';
 import { legacyWorkTarget } from '@/features/product/legacy';
+import { useWorkspace, workInset } from '@/features/product/workspace/workspace-context';
 import '@/features/gestion/gestion.css';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import './bagua-master.css';
@@ -30,10 +31,19 @@ import { DEFAULT_THEME, type MapTheme } from './map/themes';
 import { BaguaMasterMap } from './map/bagua-master-map';
 import type { BaguaMasterTable, LngLat, MapDrawing, MapView, Selection } from './types';
 
+const NO_PARAMS = new URLSearchParams();
+const ignoreParams: SetURLSearchParams = () => {};
+
 // Página del módulo BAGUA MASTER (/bagua-master). Se carga de forma diferida y no depende
-// de ningún componente, estado ni consulta del mapa municipal.
+// de ningún componente, estado ni consulta del mapa municipal. En escritorio queda fija detrás
+// de los paneles de las demás secciones: entonces solo atiende el URL cuando se está en Explorar.
 export function BaguaMasterPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const workspace = useWorkspace();
+  const onIndex = !!useMatch({ path: '/bagua-master', end: true });
+  const exploring = !workspace.persistent || onIndex;
+  const [urlParams, setUrlParams] = useSearchParams();
+  const searchParams = exploring ? urlParams : NO_PARAMS;
+  const setSearchParams = exploring ? setUrlParams : ignoreParams;
   const legacy = legacyWorkTarget(searchParams);
   const administrativeId = searchParams.get('predio');
   const personId = searchParams.get('persona');
@@ -48,7 +58,15 @@ export function BaguaMasterPage() {
       }),
     [setSearchParams],
   );
-  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [map, setLocalMap] = useState<MapLibreMap | null>(null);
+  const shareMap = workspace.setMap;
+  const setMap = useCallback(
+    (next: MapLibreMap | null) => {
+      setLocalMap(next);
+      shareMap(next);
+    },
+    [shareMap],
+  );
   const [selection, setSelection] = useState<Selection | null>(null);
   const [theme, setTheme] = useState<MapTheme>(DEFAULT_THEME);
   const [view, setView] = useState<MapView>('2d');
@@ -83,6 +101,7 @@ export function BaguaMasterPage() {
         next.delete('persona');
         next.delete('espacial');
         next.delete('edificio_revision');
+        next.delete('desde_persona');
         return next;
       },
       { replace: true },
@@ -106,7 +125,7 @@ export function BaguaMasterPage() {
         {
           padding: narrow
             ? { top: 70, right: 56, bottom: Math.round(window.innerHeight * 0.5), left: 24 }
-            : { top: 60, right: 80, bottom: 60, left: 380 },
+            : { top: 60, right: 80, bottom: 60, left: workInset('left') + 380 },
           maxZoom: 17,
           duration: 900,
           essential: true,
@@ -134,8 +153,27 @@ export function BaguaMasterPage() {
       }
       if (next) clearAdministrative();
       setSelection(next);
+      // Una casa con predio registrado abre directamente la ficha del predio: quién vive, cuándo
+      // pasa el camión y qué hace; la ficha técnica del edificio queda para lo que no tiene predio.
+      if (next?.tabla !== 'edificio') return;
+      void management<{ items: { id: string }[] }>(
+        `/espacial/edificios/${encodeURIComponent(next.id)}/predios`,
+      )
+        .then(({ items }) => {
+          const predio = items[0]?.id;
+          if (!predio) return;
+          setSelection((current) => (current?.id === next.id ? null : current));
+          setSearchParams((previous) => {
+            const params = new URLSearchParams(previous);
+            params.delete('persona');
+            params.delete('unidad');
+            params.set('predio', predio);
+            return params;
+          });
+        })
+        .catch(() => {});
     },
-    [clearAdministrative, spatialReview, chooseSpatialBuilding],
+    [clearAdministrative, spatialReview, chooseSpatialBuilding, setSearchParams],
   );
 
   // Entradas desde la búsqueda universal: se ejecutan una vez y se retiran del URL.
@@ -229,7 +267,7 @@ export function BaguaMasterPage() {
             infrastructure={infrastructure.data}
             drawing={drawing}
             onDrawClick={onDrawClick}
-            routes={{ visible: routesOn, selected: routeCode, data: routeMap.data }}
+            routes={{ visible: routesOn && exploring, selected: routeCode, data: routeMap.data }}
             onSelectRoute={selectRoute}
             onSelect={selectElement}
             onMap={setMap}
@@ -251,11 +289,13 @@ export function BaguaMasterPage() {
             }}
           />
           <StylePicker theme={theme} onChange={setTheme} />
-          <ExploreViews
-            routesOn={routesOn}
-            onRoutes={toggleRoutes}
-            onExplore={() => setSelection(null)}
-          />
+          {exploring && (
+            <ExploreViews
+              routesOn={routesOn}
+              onRoutes={toggleRoutes}
+              onExplore={() => setSelection(null)}
+            />
+          )}
           <p className="bm-badge" data-testid="bm-version">
             Overture Maps {summary.data?.version?.overture ?? OVERTURE_VERSION}
           </p>
@@ -308,7 +348,7 @@ export function BaguaMasterPage() {
               disponible.
             </div>
           )}
-          {correctionsOn && !selection && !administrativeId && !personId && (
+          {exploring && correctionsOn && !selection && !administrativeId && !personId && (
             <CorrectionsPanel
               map={map}
               onClose={() => {
@@ -333,16 +373,21 @@ export function BaguaMasterPage() {
               onSaved={() => setDrawing(null)}
             />
           )}
-          {routesOn && !correctionsOn && !selection && !administrativeId && !personId && (
-            <RoutesPanel
-              routes={routeList.data}
-              loading={routeList.isLoading}
-              failed={routeList.isError || routeMap.isError}
-              selected={routeCode}
-              onSelect={selectRoute}
-              onClose={toggleRoutes}
-            />
-          )}
+          {exploring &&
+            routesOn &&
+            !correctionsOn &&
+            !selection &&
+            !administrativeId &&
+            !personId && (
+              <RoutesPanel
+                routes={routeList.data}
+                loading={routeList.isLoading}
+                failed={routeList.isError || routeMap.isError}
+                selected={routeCode}
+                onSelect={selectRoute}
+                onClose={toggleRoutes}
+              />
+            )}
           {selection && !administrativeId && !personId && (
             <InfoPanel
               key={`${selection.tabla}-${selection.id}`}
@@ -356,14 +401,17 @@ export function BaguaMasterPage() {
             />
           )}
         </section>
-        {!administrativeId && !personId && !selection && !routesOn && !correctionsOn && (
-          <ExploreWelcome />
-        )}
+        {exploring &&
+          !administrativeId &&
+          !personId &&
+          !selection &&
+          !routesOn &&
+          !correctionsOn && <ExploreWelcome />}
         {administrativeId && searchParams.get('unidad') && !spatialReview && (
           <UnitReference predio={administrativeId} id={searchParams.get('unidad')!} />
         )}
-        {administrativeId && !searchParams.get('unidad') && !spatialReview && (
-          <PredioReference
+        {administrativeId && !personId && !searchParams.get('unidad') && !spatialReview && (
+          <FichaPredio
             key={administrativeId}
             id={administrativeId}
             map={map}
@@ -371,6 +419,30 @@ export function BaguaMasterPage() {
               clearAdministrative();
               document.getElementById('bm-work-search')?.focus();
             }}
+            onPersona={(id) =>
+              setSearchParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete('predio');
+                next.delete('unidad');
+                next.set('persona', id);
+                return next;
+              })
+            }
+            back={
+              searchParams.get('desde_persona')
+                ? {
+                    label: 'Volver a la persona',
+                    go: () =>
+                      setSearchParams((previous) => {
+                        const next = new URLSearchParams(previous);
+                        next.set('persona', next.get('desde_persona')!);
+                        next.delete('desde_persona');
+                        next.delete('predio');
+                        return next;
+                      }),
+                  }
+                : undefined
+            }
           />
         )}
         {administrativeId && spatialReview && (
@@ -393,13 +465,15 @@ export function BaguaMasterPage() {
           </WorkspaceEdits>
         )}
         {personId && (
-          <PersonReference
+          <FichaPersona
             key={personId}
             id={personId}
+            map={map}
             onClose={clearAdministrative}
             onPredio={(id) =>
               setSearchParams((previous) => {
                 const next = new URLSearchParams(previous);
+                next.set('desde_persona', next.get('persona') ?? '');
                 next.delete('persona');
                 next.set('predio', id);
                 next.delete('unidad');

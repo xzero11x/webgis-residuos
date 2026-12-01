@@ -1,0 +1,36 @@
+{
+  "name": "bagua-master-presentacion",
+  "main": "infrastructure/cloudflare/worker.mjs",
+  "compatibility_date": "2026-11-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "BAGUA_AUTH": "private-code", "BAGUA_DEPLOYMENT": "test" },
+  "assets": {
+    "directory": "dist/cloudflare/assets",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "services": [{ "binding": "PREVIEW_DATA", "service": "bagua-master-datos" }],
+  "d1_databases": [
+    {
+      "binding": "MAP_DB",
+      "database_name": "bagua-master-presentacion-mapa",
+      "database_id": "092936e3-45d6-4b08-b3f2-cec9c2a272e4",
+      "migrations_dir": "infrastructure/cloudflare/migrations"
+    },
+    {
+      "binding": "GESTION_DB",
+      "database_name": "bagua-master-presentacion-gestion",
+      "database_id": "b32c93af-502c-42f9-8ad0-3fbe8504d212",
+      "migrations_dir": "infrastructure/cloudflare/gestion/migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LOGIN_RATE_LIMIT",
+      "namespace_id": "668201",
+      "simple": { "period": 60, "limit": 15 }
+    }
+  ]
+}

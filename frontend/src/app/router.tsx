@@ -53,8 +53,9 @@ const baguaMasterRoutes: RouteObject[] = baguaMasterEnabled
         errorElement: pageError,
         children: [
           {
+            // En escritorio el mapa vive en la carcasa; en el celular es esta página.
             index: true,
-            lazy: () => import('@/features/bagua-master/bagua-master-page'),
+            lazy: space(() => import('@/features/product/explore-route'), 'ExploreRoute'),
             errorElement: pageError,
           },
           {

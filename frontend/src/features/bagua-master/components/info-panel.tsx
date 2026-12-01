@@ -1,3 +1,4 @@
+import './ficha-lugar.css';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -149,8 +150,8 @@ export function InfoPanel({
     ? element.nombre ||
       recovered?.nombre ||
       (unnamedRoad
-        ? 'Vía sin nombre en Overture'
-        : element.tipo?.replace(/_/g, ' ') || 'Sin nombre en Overture')
+        ? 'Calle sin nombre'
+        : element.tipo?.replace(/_/g, ' ') || kind || 'Elemento del mapa')
     : 'Cargando…';
   const tipo = element
     ? [element.tipo, element.subtipo, element.subclase, element.categoria]
@@ -198,18 +199,12 @@ export function InfoPanel({
       </header>
       {!collapsed && (
         <div className="bm-info-body">
-          {selection.tabla === 'edificio' && (
-            <p className="bm-rutas-ayuda">
-              Edificación cartográfica de Overture; su geometría no identifica un predio
-              administrativo.
-            </p>
-          )}
           {query.isError && <p role="alert">No se pudo cargar el elemento.</p>}
           {element && (
             <>
               {selection.tabla === 'edificio' && (
                 <section>
-                  <h3>Predios relacionados</h3>
+                  <h3>Predio</h3>
                   {linked.isPending ? (
                     <p role="status">Consultando vínculos…</p>
                   ) : linked.isError ? (
@@ -226,10 +221,7 @@ export function InfoPanel({
                       ))}
                     </ul>
                   ) : (
-                    <p>
-                      Edificación de Overture sin relación predial confirmada. No se asume ningún
-                      predio por cercanía.
-                    </p>
+                    <p>Sin predio registrado en esta edificación.</p>
                   )}
                 </section>
               )}
@@ -258,148 +250,152 @@ export function InfoPanel({
                 </dl>
               )}
               {!element.infraestructura && (
-                <dl>
-                  <Row
-                    label={element.complemento ? 'Identificador' : 'Identificador Overture'}
-                    mono
-                  >
-                    {element.id}
-                  </Row>
-                  {element.complemento && (
-                    <>
-                      <Row label="Origen de la huella">
-                        {COMPLEMENT_SOURCES[element.complemento.fuente] ??
-                          element.complemento.fuente}
-                      </Row>
-                      {element.complemento.registroFuente && (
-                        <Row label="Registro de origen" mono>
-                          {element.complemento.registroFuente}
+                <details className="bm-tech">
+                  <summary>Datos técnicos del mapa</summary>
+                  <dl>
+                    <Row
+                      label={element.complemento ? 'Identificador' : 'Identificador Overture'}
+                      mono
+                    >
+                      {element.id}
+                    </Row>
+                    {element.complemento && (
+                      <>
+                        <Row label="Origen de la huella">
+                          {COMPLEMENT_SOURCES[element.complemento.fuente] ??
+                            element.complemento.fuente}
                         </Row>
-                      )}
-                      <Row label="Altura">
-                        {element.complemento.origenAltura === 'estimada_default'
-                          ? `${element.complemento.alturaM.toLocaleString('es-PE')} m (valor de referencia)`
-                          : `${element.complemento.alturaM.toLocaleString('es-PE')} m estimados · Google 2.5D Temporal 2023${
-                              element.complemento.alturaCobertura !== null
-                                ? ` · ${Math.round(element.complemento.alturaCobertura * 100)} % de la huella muestreada`
-                                : ''
-                            }`}
-                      </Row>
-                      <Row label="Forma">
-                        {element.complemento.regularizacion === 'rectangulo'
-                          ? 'Enderezada a rectángulo (la huella original era casi rectangular).'
-                          : element.complemento.regularizacion === 'simplificada'
-                            ? 'Simplificada a 0,25 m o 1 m según la fuente.'
-                            : 'Sin modificar respecto a la fuente.'}
-                      </Row>
-                      <Row label="Licencia de los datos">{element.complemento.licencia}</Row>
-                    </>
-                  )}
-                  {unnamedRoad && (
-                    <Row label="Nombre en Overture">No publicado por Overture 2026-09-23.1</Row>
-                  )}
-                  {unnamedRoad && recovered && (
-                    <>
-                      <Row label="Nombre recuperado">{recovered.nombre}</Row>
-                      <Row label="Origen del nombre">
-                        Documental: DWG «RUTA TOMAQUE - BRUJO PATA - CASUARINAS» (texto «
-                        {recovered.nombreDocumental}»), asociado por{' '}
-                        {recovered.nivel === 'texto'
-                          ? 'posición y orientación'
-                          : 'continuidad vial'}
-                        {recovered.respaldoRpu === 'respaldado' ? ' y lotes colindantes' : ''}.
-                      </Row>
-                      <Row label="Aviso">{recovered.aviso}</Row>
-                    </>
-                  )}
-                  <Row label="Tipo">{tipo || 'Sin clase publicada por Overture'}</Row>
-                  {relocated && (
-                    <Row label="Ubicación">Corregida localmente sobre el mapa de Bagua</Row>
-                  )}
-                  {element.alturaM !== null && (
-                    <Row label="Altura (Overture)">{element.alturaM} m</Row>
-                  )}
-                  {element.numPisos !== null && (
-                    <Row label="Plantas (Overture)">{element.numPisos}</Row>
-                  )}
-                  {element.tabla === 'edificio' &&
-                    element.alturaM === null &&
-                    element.numPisos === null &&
-                    !element.alturaEstimada &&
-                    !element.alturaSimulada && (
-                      <Row label="Altura">Sin altura disponible; se mantiene en 2D</Row>
+                        {element.complemento.registroFuente && (
+                          <Row label="Registro de origen" mono>
+                            {element.complemento.registroFuente}
+                          </Row>
+                        )}
+                        <Row label="Altura">
+                          {element.complemento.origenAltura === 'estimada_default'
+                            ? `${element.complemento.alturaM.toLocaleString('es-PE')} m (valor de referencia)`
+                            : `${element.complemento.alturaM.toLocaleString('es-PE')} m estimados · Google 2.5D Temporal 2023${
+                                element.complemento.alturaCobertura !== null
+                                  ? ` · ${Math.round(element.complemento.alturaCobertura * 100)} % de la huella muestreada`
+                                  : ''
+                              }`}
+                        </Row>
+                        <Row label="Forma">
+                          {element.complemento.regularizacion === 'rectangulo'
+                            ? 'Enderezada a rectángulo (la huella original era casi rectangular).'
+                            : element.complemento.regularizacion === 'simplificada'
+                              ? 'Simplificada a 0,25 m o 1 m según la fuente.'
+                              : 'Sin modificar respecto a la fuente.'}
+                        </Row>
+                        <Row label="Licencia de los datos">{element.complemento.licencia}</Row>
+                      </>
                     )}
-                  {element.alturaSimulada && (
-                    <>
-                      <Row label="Altura SIMULADA">
-                        {element.alturaSimulada.alturaM.toLocaleString('es-PE')} m · solo
-                        visualización
+                    {unnamedRoad && (
+                      <Row label="Nombre en Overture">No publicado por Overture 2026-09-23.1</Row>
+                    )}
+                    {unnamedRoad && recovered && (
+                      <>
+                        <Row label="Nombre recuperado">{recovered.nombre}</Row>
+                        <Row label="Origen del nombre">
+                          Documental: DWG «RUTA TOMAQUE - BRUJO PATA - CASUARINAS» (texto «
+                          {recovered.nombreDocumental}»), asociado por{' '}
+                          {recovered.nivel === 'texto'
+                            ? 'posición y orientación'
+                            : 'continuidad vial'}
+                          {recovered.respaldoRpu === 'respaldado' ? ' y lotes colindantes' : ''}.
+                        </Row>
+                        <Row label="Aviso">{recovered.aviso}</Row>
+                      </>
+                    )}
+                    <Row label="Tipo">{tipo || 'Sin clase publicada por Overture'}</Row>
+                    {relocated && (
+                      <Row label="Ubicación">Corregida localmente sobre el mapa de Bagua</Row>
+                    )}
+                    {element.alturaM !== null && (
+                      <Row label="Altura (Overture)">{element.alturaM} m</Row>
+                    )}
+                    {element.numPisos !== null && (
+                      <Row label="Plantas (Overture)">{element.numPisos}</Row>
+                    )}
+                    {element.tabla === 'edificio' &&
+                      element.alturaM === null &&
+                      element.numPisos === null &&
+                      !element.alturaEstimada &&
+                      !element.alturaSimulada && (
+                        <Row label="Altura">Sin altura disponible; se mantiene en 2D</Row>
+                      )}
+                    {element.alturaSimulada && (
+                      <>
+                        <Row label="Altura SIMULADA">
+                          {element.alturaSimulada.alturaM.toLocaleString('es-PE')} m · solo
+                          visualización
+                        </Row>
+                        <Row label="Origen de la simulación">
+                          Modelo aleatorio reproducible con huellas comparables, alturas satelitales
+                          cercanas y contexto GHSL 2018.
+                        </Row>
+                        <Row label="Referencias cercanas">
+                          {element.alturaSimulada.vecinos} edificios con altura satelital en un
+                          radio de 350 m.
+                        </Row>
+                        <Row label="Aviso">
+                          Sin altura satelital aceptada para esta huella. El volumen es sintético;
+                          no indica altura real ni número de pisos.
+                        </Row>
+                      </>
+                    )}
+                    {element.alturaEstimada && (
+                      <>
+                        <Row label="Altura estimada">
+                          {element.alturaEstimada.alturaM.toLocaleString('es-PE')} m sobre el
+                          terreno
+                        </Row>
+                        <Row label="Fuente de la altura">
+                          {element.alturaEstimada.fuente} ·{' '}
+                          {element.alturaEstimada.fechaPrecision === 'anio'
+                            ? element.alturaEstimada.fecha.slice(0, 4) + ' (referencia anual)'
+                            : element.alturaEstimada.fecha}
+                        </Row>
+                        <Row label="Licencia de la altura">{element.alturaEstimada.licencia}</Row>
+                        <Row label="Cobertura de datos válidos">
+                          {Math.round(element.alturaEstimada.cobertura * 100)} % de la huella
+                          muestreada
+                        </Row>
+                        <Row label="Precisión">
+                          Estimación satelital; puede haber desplazamientos. No es una medición
+                          catastral ni indica número de pisos.
+                        </Row>
+                      </>
+                    )}
+                    {element.longitudM !== null && (
+                      <Row label="Longitud (calculada)">
+                        {element.longitudM.toLocaleString('es-PE')} m
                       </Row>
-                      <Row label="Origen de la simulación">
-                        Modelo aleatorio reproducible con huellas comparables, alturas satelitales
-                        cercanas y contexto GHSL 2018.
+                    )}
+                    {element.areaM2 !== null && (
+                      <Row label="Superficie (calculada)">
+                        {element.areaM2.toLocaleString('es-PE')} m²
                       </Row>
-                      <Row label="Referencias cercanas">
-                        {element.alturaSimulada.vecinos} edificios con altura satelital en un radio
-                        de 350 m.
+                    )}
+                    {extraAttributes(element).map(([key, value]) => (
+                      <Row key={key} label={key.replace(/_/g, ' ')}>
+                        {value}
                       </Row>
-                      <Row label="Aviso">
-                        Sin altura satelital aceptada para esta huella. El volumen es sintético; no
-                        indica altura real ni número de pisos.
+                    ))}
+                    {!element.complemento && (
+                      <>
+                        <Row label="Fuente">
+                          {fuentes.length ? fuentes.join('; ') : 'Sin fuente declarada'}
+                        </Row>
+                        <Row label="Conjunto de datos">Overture Maps {OVERTURE_VERSION}</Row>
+                      </>
+                    )}
+                    {element.complemento && (
+                      <Row label="Conjunto de datos">
+                        Fusión de fuentes abiertas · {element.complemento.versionFusion}
                       </Row>
-                    </>
-                  )}
-                  {element.alturaEstimada && (
-                    <>
-                      <Row label="Altura estimada">
-                        {element.alturaEstimada.alturaM.toLocaleString('es-PE')} m sobre el terreno
-                      </Row>
-                      <Row label="Fuente de la altura">
-                        {element.alturaEstimada.fuente} ·{' '}
-                        {element.alturaEstimada.fechaPrecision === 'anio'
-                          ? element.alturaEstimada.fecha.slice(0, 4) + ' (referencia anual)'
-                          : element.alturaEstimada.fecha}
-                      </Row>
-                      <Row label="Licencia de la altura">{element.alturaEstimada.licencia}</Row>
-                      <Row label="Cobertura de datos válidos">
-                        {Math.round(element.alturaEstimada.cobertura * 100)} % de la huella
-                        muestreada
-                      </Row>
-                      <Row label="Precisión">
-                        Estimación satelital; puede haber desplazamientos. No es una medición
-                        catastral ni indica número de pisos.
-                      </Row>
-                    </>
-                  )}
-                  {element.longitudM !== null && (
-                    <Row label="Longitud (calculada)">
-                      {element.longitudM.toLocaleString('es-PE')} m
-                    </Row>
-                  )}
-                  {element.areaM2 !== null && (
-                    <Row label="Superficie (calculada)">
-                      {element.areaM2.toLocaleString('es-PE')} m²
-                    </Row>
-                  )}
-                  {extraAttributes(element).map(([key, value]) => (
-                    <Row key={key} label={key.replace(/_/g, ' ')}>
-                      {value}
-                    </Row>
-                  ))}
-                  {!element.complemento && (
-                    <>
-                      <Row label="Fuente">
-                        {fuentes.length ? fuentes.join('; ') : 'Sin fuente declarada'}
-                      </Row>
-                      <Row label="Conjunto de datos">Overture Maps {OVERTURE_VERSION}</Row>
-                    </>
-                  )}
-                  {element.complemento && (
-                    <Row label="Conjunto de datos">
-                      Fusión de fuentes abiertas · {element.complemento.versionFusion}
-                    </Row>
-                  )}
-                </dl>
+                    )}
+                  </dl>
+                </details>
               )}
               {canEdit && (
                 <CorrectionActions

@@ -4,8 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, ClipboardPlus, MapPinned, Pencil, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
+import { usesCloudflareSession } from '@/config/env';
 import { management, showDay, type Detail, type Predio, type User } from '@/features/gestion/api';
 import { PredioDetail } from '@/features/gestion/detail';
+import { PredioArchive } from '@/features/gestion/predio-archive';
 import { PredioForm } from '@/features/gestion/predio-form';
 import { historyLabels } from '@/features/gestion/labels';
 import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
@@ -64,15 +66,15 @@ function Dossier({ id, user }: { id: string; user: User }) {
     queryKey: ['gestion', 'unidades', id],
     queryFn: ({ signal }) =>
       management<{ items: UnitRow[] }>(`/predios/${id}/unidades`, 'GET', undefined, signal),
-    enabled: query.isSuccess,
+    enabled: query.isSuccess && !usesCloudflareSession,
     retry: false,
   });
-  const spatial = useSpatialLinks(id);
+  const spatial = useSpatialLinks(usesCloudflareSession ? '' : id);
   const operation = useQuery({
     queryKey: ['gestion', 'operacion', id],
     queryFn: ({ signal }) =>
       management<{ horarios: unknown[] }>(`/predios/${id}/operacion`, 'GET', undefined, signal),
-    enabled: query.isSuccess,
+    enabled: query.isSuccess && !usesCloudflareSession,
     retry: false,
   });
   const mutation = useMutation({
@@ -100,7 +102,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
     if (p) heading.current?.focus({ preventScroll: true });
   }, [p]);
   // «?accion=entrega» abre el registro de entrega con este predio ya elegido.
-  const requested = params.get('accion') === 'entrega';
+  const requested = !usesCloudflareSession && params.get('accion') === 'entrega';
   const sheet: SheetKind = chosenSheet ?? (requested && editable ? 'entrega' : null);
 
   function closeSheet() {
@@ -234,12 +236,12 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <MapPinned /> Ver en el mapa
                 </Link>
               </Button>
-              {editable && (
+              {editable && !usesCloudflareSession && (
                 <Button variant="outline" onClick={() => setSheet('entrega')}>
                   <ClipboardPlus /> Registrar entrega
                 </Button>
               )}
-              {editable && (
+              {editable && !usesCloudflareSession && (
                 <Button variant="outline" onClick={() => setSheet('gestionar')}>
                   <SlidersHorizontal /> Gestionar relaciones
                 </Button>
@@ -249,6 +251,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <Pencil /> Editar ficha
                 </Button>
               )}
+              {user.rol === 'administrador' && <PredioArchive predio={p} />}
             </div>
           </section>
           <LocationMiniMap
@@ -261,7 +264,12 @@ function Dossier({ id, user }: { id: string; user: User }) {
           />
         </div>
 
-        <div className="pr-card pr-stats" role="group" aria-label="Resumen del expediente">
+        <div
+          className="pr-card pr-stats"
+          role="group"
+          aria-label="Resumen del expediente"
+          style={usesCloudflareSession ? { display: 'none' } : undefined}
+        >
           <button type="button" className="pr-stat" onClick={() => goTo('personas')}>
             <span className="pr-stat-value">
               {data.personasPermitidas ? data.personas.length : '—'}
@@ -288,6 +296,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
           <div>
             <section
               id="personas"
+              hidden={usesCloudflareSession}
               className="pr-section"
               style={{ marginTop: 0 }}
               aria-labelledby="h-personas"
@@ -339,7 +348,12 @@ function Dossier({ id, user }: { id: string; user: User }) {
               </div>
             </section>
 
-            <section id="unidades" className="pr-section" aria-labelledby="h-unidades">
+            <section
+              id="unidades"
+              className="pr-section"
+              aria-labelledby="h-unidades"
+              hidden={usesCloudflareSession}
+            >
               <div className="pr-section-head">
                 <div>
                   <h2 id="h-unidades">Unidades y secciones</h2>
@@ -405,7 +419,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <p>Asignación, participación y entrega son registros distintos.</p>
                 </div>
               </div>
-              <OperacionPredio predioId={p.id} />
+              {!usesCloudflareSession && <OperacionPredio predioId={p.id} />}
               <div className="pr-card">
                 {!data.asignaciones.length && !data.participaciones.length ? (
                   <div className="pr-empty">
@@ -466,7 +480,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <h2 id="h-actividad">Actividad e historial</h2>
                   <p>Entregas y cambios registrados, de más reciente a más antigua.</p>
                 </div>
-                {editable && (
+                {editable && !usesCloudflareSession && (
                   <Button size="sm" onClick={() => setSheet('entrega')}>
                     <ClipboardPlus /> Registrar entrega
                   </Button>
@@ -504,13 +518,15 @@ function Dossier({ id, user }: { id: string; user: User }) {
           </div>
 
           <aside className="pr-dossier-aside" aria-label="Contexto del expediente">
-            <QrPredio
-              predioId={p.id}
-              direccion={p.direccion}
-              sector={p.sector ?? null}
-              editable={editable}
-            />
-            <section className="pr-card" aria-labelledby="h-cadena">
+            {!usesCloudflareSession && (
+              <QrPredio
+                predioId={p.id}
+                direccion={p.direccion}
+                sector={p.sector ?? null}
+                editable={editable}
+              />
+            )}
+            <section className="pr-card" aria-labelledby="h-cadena" hidden={usesCloudflareSession}>
               <div className="pr-section-head" style={{ padding: '16px 20px 0', margin: 0 }}>
                 <h2 id="h-cadena">Cadena de información</h2>
               </div>
@@ -593,7 +609,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   </div>
                 )}
               </dl>
-              <div style={{ padding: '0 20px 18px' }}>
+              <div hidden={usesCloudflareSession} style={{ padding: '0 20px 18px' }}>
                 <Button asChild variant="outline" size="sm">
                   <Link to={`/bagua-master?predio=${p.id}&espacial=revision`}>
                     Revisar vínculos espaciales <ArrowUpRight />

@@ -113,9 +113,11 @@ test('reporte filtrado, exportación y permisos usan eventos almacenados', async
   await page.getByLabel('Material del reporte').fill(material);
   await page.getByLabel('Servicio del reporte').selectOption(catalog.servicios[0].id);
   await page.getByRole('button', { name: 'Consultar reporte' }).click();
-  await expect(page.getByRole('table')).toContainText(material);
-  await expect(page.getByRole('table')).toContainText(/2[.,]5 kg/);
-  await expect(page.getByRole('table')).toContainText('Sin información');
+  // Resultados tiene otras tablas (resumen por sector y material): se mira solo la del reporte.
+  const report = page.getByRole('table').filter({ hasText: material });
+  await expect(report).toContainText(material);
+  await expect(report).toContainText(/2[.,]5 kg/);
+  await expect(report).toContainText('Sin información');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exportar reporte CSV' }).click();
   const saved = await download;
@@ -296,7 +298,10 @@ test('catálogos configurables conservan historia y bloquean nuevas asignaciones
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Catálogos de prueba' })).toBeVisible();
   await page.getByLabel('Tipo de catálogo').selectOption('materiales');
-  await expect(page.getByRole('list')).toContainText(`Material sintético ${code}`);
+  // La barra lateral también es una lista: se busca solo en el contenido.
+  await expect(page.getByRole('main').getByRole('list')).toContainText(
+    `Material sintético ${code}`,
+  );
   await page.screenshot({
     path: `artifacts/screenshots/mision-catalogos-${info.project.name}.png`,
   });

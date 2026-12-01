@@ -36,6 +36,8 @@ services:
       LOG_LEVEL: info
       BAGUA_DEPLOYMENT: ${BAGUA_DEPLOYMENT:-production}
       BAGUA_FIXTURE_DATABASE: ${BAGUA_FIXTURE_DATABASE:-}
+      # Acceso sin contraseña solo en el equipo local de desarrollo (el backend lo rechaza fuera de local/test).
+      BAGUA_ACCESO_LIBRE: ${BAGUA_ACCESO_LIBRE:-false}
       PGHOST: database
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-bagua_webgis}

@@ -704,6 +704,12 @@ test('Campo conserva una entrega al volver a consultar el expediente', async (t)
     )
   ).json();
   assert.equal(drill.items[0].id, clave);
+  const activity = await (
+    await send(`/servicios/${service}/operacion?tipo=entregas`, { token: reader })
+  ).json();
+  assert.equal(activity.items[0].predio_id, id);
+  assert.equal(activity.items[0].material, 'Residuos orgánicos');
+  assert.equal(activity.items[0].cantidad, null);
 });
 
 test('el sticker vigente abre el predio privado, registra el origen y se puede reemplazar', async (t) => {

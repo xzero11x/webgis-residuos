@@ -205,6 +205,10 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       retiró un aviso sintético desde Operación. Se verificó en Campo y en la
       página del sticker en móvil, en el horario del expediente por API y en el
       bloqueo de salida. Pasaron 15 pruebas del Worker, 187 del proyecto, tipos y lint.
+- [x] Servicios incluye las entregas persistidas desde Campo en la consulta
+      paginada. En el Worker `c48754a9-6cf4-4502-8293-b43ca4eacfdf` se comprobó
+      como usuario de consulta que una entrega registrada por QR aparece sin
+      medición y enlaza al expediente de BG-02037.
 - [ ] Pendientes en la web de ensayo: edición de programación, revisión espacial,
       importación general de predios, escritura y correcciones generales de servicios,
       administración de cuentas, cierre mensual y exportaciones institucionales.

@@ -143,15 +143,21 @@ export async function serviceActivity(database, url, id) {
             .bind(id, pageSize + 1, (page - 1) * pageSize)
         : database
             .prepare(
-              `
-    SELECT e.value AS detalle, p.id AS predio_id, p.codigo, p.direccion, p.archivado
-    FROM muestra_predio m JOIN predio p ON p.id=m.predio_id, json_each(m.datos, ?) e
-    WHERE ${current} AND json_extract(e.value,'$.servicio_id')=?
-    ORDER BY coalesce(json_extract(e.value,'$.fecha'),json_extract(e.value,'$.desde')) DESC,
-             json_extract(e.value,'$.id') LIMIT ? OFFSET ?
-  `,
+              `WITH entries AS (
+      SELECT e.value AS detalle, m.predio_id, 0 AS registro_web
+      FROM muestra_predio m, json_each(m.datos, ?) e
+      WHERE ${current} AND e.value->>'servicio_id'=?
+      UNION ALL
+      SELECT json_object('id',v.id||'-'||e.key,'fecha',v.fecha,'material',e.value->>'material',
+        'cantidad',e.value->>'cantidad','unidad',CASE WHEN e.value->>'cantidad' IS NOT NULL THEN 'kg' END,
+        'anulada',json('false')),v.predio_id, 1
+      FROM visita_web v,json_each(v.entregas) e WHERE ?='entregas' AND v.servicio_id=?
+    )
+    SELECT entries.detalle,p.id AS predio_id,p.codigo,p.direccion,p.archivado
+    FROM entries JOIN predio p ON p.id=entries.predio_id
+    ORDER BY coalesce(detalle->>'fecha',detalle->>'desde') DESC,registro_web DESC,detalle->>'id' LIMIT ? OFFSET ?`,
             )
-            .bind(`$.${tipo}`, id, pageSize + 1, (page - 1) * pageSize);
+            .bind(`$.${tipo}`, id, tipo, id, pageSize + 1, (page - 1) * pageSize);
   const { results } = await source.all();
   return json({
     servicio: { ...service, activo: Boolean(service.activo), sintetico: true },

@@ -14,7 +14,7 @@ type Operation = {
   estado?: string;
   fecha?: string;
   material?: string;
-  cantidad?: string | null;
+  cantidad?: string | number | null;
   unidad?: string | null;
   anulada?: boolean;
   unidad_id?: string;

@@ -81,8 +81,6 @@ async function dispatch(request, env, actor) {
   if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
   if (pathname === '/api/gestion' || pathname.startsWith('/api/gestion/')) {
     if (request.method === 'GET' && actor && env.BAGUA_DEPLOYMENT === 'test') {
-      if (pathname === '/api/gestion/resultados/operacion')
-        return serveSnapshot(request, data, 'resultados');
       if (pathname === '/api/gestion/programaciones')
         return serveSnapshot(request, data, 'operacion/programaciones');
       if (pathname === '/api/gestion/campo') {
@@ -95,11 +93,6 @@ async function dispatch(request, env, actor) {
           await serveSnapshot(request, data, `campo-${servicio}`),
           env.GESTION_DB,
         );
-      }
-      if (pathname === '/api/gestion/operacion/dia') {
-        const fecha = new URL(request.url).searchParams.get('fecha');
-        if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return apiError(400, 'INVALID_DATE');
-        return serveSnapshot(request, data, `operacion/${fecha ?? 'actual'}`);
       }
     }
     return serveManagement(request, env, actor);

@@ -103,7 +103,7 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
         undefined,
         signal,
       ),
-    refetchInterval: usesCloudflareSession ? false : 60_000,
+    refetchInterval: 60_000,
     retry: false,
   });
   const select = useCallback((id: string) => setSelected((s) => (s === id ? null : id)), []);
@@ -315,15 +315,13 @@ export function Tablero({ onGo }: { onGo: (vista: string) => void }) {
                         )}
                     </p>
                     {r.motivoInterrupcion && <p className="op-motivo">{r.motivoInterrupcion}</p>}
-                    {!usesCloudflareSession && (
-                      <button
-                        type="button"
-                        className="pr-link-button"
-                        onClick={() => setDetail(r.ejecucionId)}
-                      >
-                        Ver recorrido
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="pr-link-button"
+                      onClick={() => setDetail(r.ejecucionId)}
+                    >
+                      Ver recorrido
+                    </button>
                   </div>
                 ) : (
                   <p className="op-ruta-cuerpo op-muted">

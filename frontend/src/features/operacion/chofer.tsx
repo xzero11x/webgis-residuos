@@ -15,6 +15,7 @@ import {
 import { management, type User } from '@/features/gestion/api';
 import { SessionGate } from '@/features/product/session';
 import { dismissRejected, enqueue, flush, useQueue } from '@/lib/cola-envios';
+import { usesCloudflareSession } from '@/config/env';
 import {
   AVISO_TIPO,
   DESTINO_NOMBRE,
@@ -78,7 +79,7 @@ type Fix = { lon: number; lat: number; precision: number; at: number };
 function useLastPosition() {
   const last = useRef<Fix | null>(null);
   useEffect(() => {
-    if (!('geolocation' in navigator)) return;
+    if (usesCloudflareSession || !('geolocation' in navigator)) return;
     const id = navigator.geolocation.watchPosition(
       (p) => {
         const { longitude: lon, latitude: lat, accuracy } = p.coords;
@@ -340,7 +341,9 @@ function Chofer({ user }: { user: User }) {
           ))}
 
           <section className="ch-accion" aria-live="polite">
-            {interrupted || locallyInterrupted ? (
+            {program.ejecucion?.puedeRegistrar === false ? (
+              <p className="ch-estado">Otra cuenta de campo tiene a cargo este recorrido.</p>
+            ) : interrupted || locallyInterrupted ? (
               <>
                 <p className="ch-estado is-danger">
                   <AlertTriangle size={18} aria-hidden="true" /> Ruta interrumpida

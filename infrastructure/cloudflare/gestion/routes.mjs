@@ -1,12 +1,15 @@
 import { failure, fixtureBlocked, json, readInput, testGuard, unavailable } from './http.mjs';
 import { searchPredios, servePredios } from './predios.mjs';
-import { predioOperation, resultVisits, serviceActivity } from './muestra.mjs';
+import { predioOperation, serviceActivity } from './muestra.mjs';
+import { operationalResults, resultVisits } from './results.mjs';
 import { readAudit } from './audit.mjs';
 import { addFieldVisit } from './field.mjs';
 import { serveQr } from './qr.mjs';
 import { servePadron } from './padron.mjs';
 import { servePeople, servePropertyLinks } from './people.mjs';
 import { serveUnits } from './units.mjs';
+import { serveRoute } from './recorrido.mjs';
+import { enroll } from './enroll.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -113,8 +116,16 @@ export async function serveManagement(request, env, actor) {
     return searchPredios(database, url, test && actor.rol !== 'consulta', test);
   if (readOnly && path === '/auditoria')
     return test ? readAudit(database, url, actor) : fixtureBlocked();
+  if (
+    path.startsWith('/ruta/') ||
+    path === '/operacion/dia' ||
+    path.startsWith('/operacion/ejecuciones/')
+  )
+    return serveRoute(request, env, actor, path, test);
   if (request.method === 'POST' && path === '/visitas')
     return test ? addFieldVisit(request, database, actor) : fixtureBlocked();
+  if (request.method === 'POST' && path === '/empadronamiento')
+    return enroll(request, database, actor, test);
   if (path.startsWith('/padron/')) return servePadron(request, database, actor, path, test);
   const qr = await serveQr(request, env, actor, test);
   if (qr) return qr;
@@ -134,6 +145,8 @@ export async function serveManagement(request, env, actor) {
     return test ? serviceActivity(database, url, service[1]) : fixtureBlocked();
   if (readOnly && path === '/resultados/visitas')
     return test ? resultVisits(database, url) : fixtureBlocked();
+  if (readOnly && path === '/resultados/operacion')
+    return test ? operationalResults(database) : fixtureBlocked();
   const catalog = /^\/catalogos\/(configuracion|servicios|materiales)(?:\/([^/]+))?$/.exec(path);
   if (!catalog) return unavailable();
   if (actor.rol !== 'administrador')

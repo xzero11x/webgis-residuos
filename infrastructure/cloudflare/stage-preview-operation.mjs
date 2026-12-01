@@ -27,6 +27,28 @@ const scheduleResponse = await fetch(`${origin}/programaciones`, {
 });
 if (!scheduleResponse.ok) throw new Error('No se pudo consultar la programación local.');
 const schedule = await scheduleResponse.json();
+const controlPoints = new Map();
+for (const fecha of dates.slice(0, 7)) {
+  const response = await fetch(`${origin}/ruta/dia?fecha=${fecha}`, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`No se pudieron leer los puntos programados para ${fecha}.`);
+  const { programas } = await response.json();
+  for (const program of programas) {
+    // Solo puntos de control de la programación. La ejecución contiene datos del chofer.
+    controlPoints.set(
+      program.id,
+      program.puntos.map(({ id, orden, nombre, hora, lon, lat }) => ({
+        id,
+        orden,
+        nombre,
+        hora,
+        lon,
+        lat,
+      })),
+    );
+  }
+}
 const programs = schedule.items
   .filter(({ id }) =>
     /^PRG-(?:ORG|(?:1001|2001|2002)-(?:CONV|REC)|(?:2026|PRIM)-CONV|RUTAS-COM)$/.test(id),
@@ -56,6 +78,7 @@ const programs = schedule.items
       horaFin,
       sectores,
       puntos,
+      puntosControl: controlPoints.get(id) ?? [],
       vehiculo: 'Vehículo de ensayo',
       vehiculoPlaca: null,
       operador: 'Equipo de ensayo',

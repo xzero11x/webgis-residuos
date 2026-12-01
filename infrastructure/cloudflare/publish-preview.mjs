@@ -41,7 +41,8 @@ function wrangler(args, capture = false, config = configPath) {
 }
 
 async function verifyRelease() {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  const attempts = 18;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const request = (path) =>
       fetch(`${site}${path}`, {
         redirect: 'manual',
@@ -60,7 +61,7 @@ async function verifyRelease() {
     ) {
       return;
     }
-    if (attempt < 7) await setTimeout(3000);
+    if (attempt < attempts - 1) await setTimeout(3000);
   }
   throw new Error(
     'Cloudflare aceptó el despliegue, pero el enlace aún no confirma la versión y su acceso privado.',

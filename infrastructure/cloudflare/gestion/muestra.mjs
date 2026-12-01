@@ -17,10 +17,14 @@ async function memberships(database, id) {
   const { results } = await database
     .prepare(
       `SELECT a.id,a.servicio_id,a.desde,a.hasta,c.nombre,c.codigo AS servicioCodigo,
-    CASE WHEN a.representante_id IS NULL THEN 'Muestra de Bagua' ELSE 'Padrón cargado en la presentación' END AS evidencia,
-    f.habitantes,f.establecimiento
+    CASE WHEN a.representante_id IS NULL THEN 'Muestra de Bagua'
+      WHEN f.participacion_id IS NOT NULL THEN 'Padrón cargado en la presentación'
+      ELSE 'Inscripción de ensayo desde Campo' END AS evidencia,
+    coalesce(f.habitantes,e.habitantes) AS habitantes,
+    coalesce(f.establecimiento,e.establecimiento) AS establecimiento
     FROM participacion_web_actual a JOIN catalogo c ON c.id=a.servicio_id
     LEFT JOIN padron_membresia_vigente f ON f.participacion_id=a.id
+    LEFT JOIN empadronamiento_web e ON e.id=a.id AND f.participacion_id IS NULL
     WHERE a.predio_id=? ORDER BY a.desde DESC,a.id`,
     )
     .bind(id)
@@ -156,51 +160,4 @@ export async function serviceActivity(database, url, id) {
       archivado: Boolean(archivado),
     })),
   });
-}
-
-const visitFilter = z
-  .object({
-    servicio: z.enum(['SIM-ORGANICOS', 'SIM-RECICLABLES']),
-    desde: z.iso.date(),
-    hasta: z.iso.date(),
-    sector: z.string().max(80).optional(),
-    resultado: z.enum(['entrego', 'ausente', 'no_entrego']).optional(),
-    page: z.coerce.number().int().min(1).max(10000).default(1),
-  })
-  .strict();
-
-export async function resultVisits(database, url) {
-  const parsed = visitFilter.safeParse(Object.fromEntries(url.searchParams));
-  if (!parsed.success || parsed.data.desde > parsed.data.hasta)
-    return failure(400, 'INVALID_INPUT', 'Revisa los filtros de visitas.');
-  const { servicio, desde, hasta, sector, resultado, page } = parsed.data;
-  const { results } = await database
-    .prepare(
-      `
-    SELECT json_extract(v.value,'$.id') AS id, json_extract(v.value,'$.fecha') AS fecha,
-      json_extract(v.value,'$.resultado') AS resultado, p.id AS predioId, p.codigo, p.direccion,
-      json_extract(v.value,'$.sector') AS sector, p.codigo AS codigoPadron,
-      coalesce((SELECT sum(json_extract(e.value,'$.cantidad')) FROM json_each(m.datos,'$.entregas') e
-        WHERE json_extract(e.value,'$.visita_id')=json_extract(v.value,'$.id')
-          AND json_extract(e.value,'$.anulada')=0 AND json_extract(e.value,'$.unidad')='kg'),0) AS kg
-    FROM muestra_predio m JOIN predio p ON p.id=m.predio_id, json_each(m.datos,'$.visitas') v
-    WHERE ${current} AND json_extract(v.value,'$.servicio_id')=(SELECT id FROM catalogo WHERE tipo='servicio' AND codigo=?)
-      AND json_extract(v.value,'$.anulada')=0 AND fecha BETWEEN ? AND ?
-      AND (? IS NULL OR coalesce(json_extract(v.value,'$.sector'),'Sin sector')=?)
-      AND (? IS NULL OR resultado=?)
-    ORDER BY fecha DESC,p.codigo,id LIMIT 51 OFFSET ?
-  `,
-    )
-    .bind(
-      servicio,
-      desde,
-      hasta,
-      sector ?? null,
-      sector ?? null,
-      resultado ?? null,
-      resultado ?? null,
-      (page - 1) * 50,
-    )
-    .all();
-  return json({ items: results.slice(0, 50), siguiente: results.length > 50 });
 }

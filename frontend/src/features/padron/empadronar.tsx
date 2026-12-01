@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { CheckCircle2, LocateFixed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { management } from '@/features/gestion/api';
+import { usesCloudflareSession } from '@/config/env';
 import { loadMapRuntime } from '@/features/bagua-master/map/runtime';
 import { buildStyle } from '@/features/bagua-master/map/style';
 import { CENTER } from '@/features/bagua-master/config';
@@ -62,6 +63,8 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
   );
   // null = lo que corresponde por defecto (el predio de la edificación si existe, si no uno nuevo).
   const [choice, setChoice] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Existing | null>(null);
   const [consent, setConsent] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [queued, setQueued] = useState(false);
@@ -79,10 +82,23 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         undefined,
         signal,
       ),
-    enabled: !!point?.edificio,
+    enabled: !!point?.edificio && !usesCloudflareSession,
+  });
+  const found = useQuery({
+    queryKey: ['gestion', 'empadronar-predio', search.trim()],
+    queryFn: ({ signal }) =>
+      management<{ predios: (Existing & { archivado: boolean })[] }>(
+        `/busqueda?q=${encodeURIComponent(search.trim())}`,
+        'GET',
+        undefined,
+        signal,
+      ),
+    enabled: usesCloudflareSession && !selected && search.trim().length >= 2,
   });
   const existing = (linked.data?.items ?? []).filter((p) => !p.archivado);
-  const chosen = choice ?? existing[0]?.id ?? 'nuevo';
+  const chosen = usesCloudflareSession
+    ? (selected?.id ?? 'nuevo')
+    : (choice ?? existing[0]?.id ?? 'nuevo');
   const setChosen = setChoice;
 
   useEffect(() => {
@@ -105,6 +121,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         const id = (hit?.properties?.id as string | undefined) ?? null;
         setPoint({ lon: event.lngLat.lng, lat: event.lngLat.lat, edificio: id });
         setChoice(null);
+        setSelected(null);
         if (!marker.current) {
           const pin = document.createElement('div');
           pin.className = 'em-pin';
@@ -144,7 +161,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
       void client.invalidateQueries({ queryKey: ['gestion'] });
     },
     onError: (error, body) => {
-      if (isOffline(error)) {
+      if (!usesCloudflareSession && isOffline(error)) {
         enqueue({
           id: clave,
           grupo: 'empadronamiento',
@@ -159,7 +176,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!point) return;
+    if (!point && !selected) return;
     const form = new FormData(event.currentTarget);
     const text = (k: string) => String(form.get(k) ?? '').trim();
     save.mutate({
@@ -168,11 +185,11 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
       tipoGenerador: generator,
       predioId: chosen !== 'nuevo' ? chosen : null,
       nuevoPredio:
-        chosen === 'nuevo'
+        chosen === 'nuevo' && point
           ? {
               direccion: text('direccion'),
               sector: text('sector'),
-              edificioId: point.edificio,
+              edificioId: usesCloudflareSession ? null : point.edificio,
               lon: point.lon,
               lat: point.lat,
             }
@@ -227,16 +244,65 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
   return (
     <form className="em" onSubmit={submit} data-testid="em-form">
       <section>
-        <p className="op-subtitulo">1. Toca la vivienda en el mapa</p>
+        <p className="op-subtitulo">
+          {usesCloudflareSession
+            ? '1. Busca el predio o marca uno nuevo en el mapa'
+            : '1. Toca la vivienda en el mapa'}
+        </p>
+        {usesCloudflareSession && (
+          <div className="gm-form">
+            <label>
+              Predio existente
+              <input
+                type="search"
+                className="pr-field"
+                value={search}
+                placeholder="Código o dirección"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setSelected(null);
+                }}
+                maxLength={100}
+              />
+            </label>
+            {selected ? (
+              <p role="status">
+                {selected.codigo} · {selected.direccion}
+              </p>
+            ) : found.isError ? (
+              <p role="alert">No se pudo buscar el predio.</p>
+            ) : (
+              found.data && (
+                <ul className="gm-records">
+                  {found.data.predios
+                    .filter((p) => !p.archivado)
+                    .map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          className="pr-link-button"
+                          onClick={() => setSelected(p)}
+                        >
+                          {p.codigo} · {p.direccion}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )
+            )}
+          </div>
+        )}
         <div
           className="em-mapa"
           ref={element}
           role="application"
           aria-label="Mapa para marcar la vivienda"
         />
-        <Button type="button" variant="ghost" size="sm" onClick={locate}>
-          <LocateFixed size={14} aria-hidden="true" /> Ir a mi ubicación
-        </Button>
+        {!usesCloudflareSession && (
+          <Button type="button" variant="ghost" size="sm" onClick={locate}>
+            <LocateFixed size={14} aria-hidden="true" /> Ir a mi ubicación
+          </Button>
+        )}
         {point && existing.length > 0 && (
           <fieldset className="op-checks">
             <legend>Esta edificación ya tiene predio</legend>
@@ -375,7 +441,11 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
           onChange={(event) => setConsent(event.target.checked)}
           required
         />
-        <span>{CONSENT_TEXT}</span>
+        <span>
+          {usesCloudflareSession
+            ? 'Confirmo que la inscripción contiene solo datos ficticios de ensayo.'
+            : CONSENT_TEXT}
+        </span>
       </label>
       {save.isError && !queued && (
         <p role="alert" className="pr-error">
@@ -388,13 +458,19 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         </Button>
         <Button
           type="submit"
-          disabled={!point || !consent || save.isPending}
+          disabled={(!point && !selected) || !consent || save.isPending}
           data-testid="em-inscribir"
         >
           Inscribir
         </Button>
       </div>
-      {!point && <p className="op-nota">Primero toca la vivienda en el mapa.</p>}
+      {!point && !selected && (
+        <p className="op-nota">
+          {usesCloudflareSession
+            ? 'Selecciona un predio o marca su ubicación en el mapa.'
+            : 'Primero toca la vivienda en el mapa.'}
+        </p>
+      )}
     </form>
   );
 }

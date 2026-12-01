@@ -48,6 +48,7 @@ export interface ProgramaDia {
     estado: EstadoEjecucion;
     conductor: string;
     motivoInterrupcion: string | null;
+    puedeRegistrar?: boolean;
     eventos: EventoRuta[];
   } | null;
 }

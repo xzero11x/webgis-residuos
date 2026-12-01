@@ -96,6 +96,7 @@ function CampoMuestra({ user }: { user: User }) {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
   const [params, setParams] = useSearchParams();
   const client = useQueryClient();
   const writable = user.rol !== 'consulta';
@@ -186,6 +187,16 @@ function CampoMuestra({ user }: { user: User }) {
             <Link to="/bagua-master/campo/etiquetas" className="cp-stickers">
               <QrIcon size={15} aria-hidden="true" /> Stickers
             </Link>
+            {writable && (
+              <>
+                <Link to="/bagua-master/campo/ruta" className="cp-stickers">
+                  <Truck size={15} aria-hidden="true" /> Ruta del vehículo
+                </Link>
+                <button type="button" className="cp-stickers" onClick={() => setEnrolling(true)}>
+                  <UserPlus size={15} aria-hidden="true" /> Inscribir vecino
+                </button>
+              </>
+            )}
           </div>
           {query.data && (
             <p>
@@ -199,6 +210,9 @@ function CampoMuestra({ user }: { user: User }) {
             </p>
           ))}
         </header>
+        {writable && (
+          <Empadronar open={enrolling} onClose={() => setEnrolling(false)} initialKind={kind} />
+        )}
         {writable && scanning && (
           <QrScanner
             onClose={() => setScanning(false)}

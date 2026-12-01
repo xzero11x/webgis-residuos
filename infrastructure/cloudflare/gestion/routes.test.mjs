@@ -52,6 +52,12 @@ function setup(t) {
   sqlite.exec(
     readFileSync(new URL('./migrations/0011_relaciones_web.sql', import.meta.url), 'utf8'),
   );
+  sqlite.exec(
+    readFileSync(new URL('./migrations/0012_recorrido_web.sql', import.meta.url), 'utf8'),
+  );
+  sqlite.exec(
+    readFileSync(new URL('./migrations/0013_empadronamiento_web.sql', import.meta.url), 'utf8'),
+  );
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -160,6 +166,121 @@ test('el acceso privado protege activos y API y revoca las sesiones', async (t) 
   assert.equal((await send('/sesion', { token: enabled })).status, 401);
   delete env.BAGUA_AUTH;
   assert.equal((await send('/sesion', { token: admin })).status, 503);
+});
+
+test('el empadronamiento de Campo crea predio, persona, participación y sticker de forma atómica', async (t) => {
+  const { signin, send, sqlite } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  sqlite.exec(
+    "INSERT INTO catalogo(id,tipo,codigo,nombre,responsable_id) VALUES('re','servicio','SIM-RECICLABLES','Reciclables','a')",
+  );
+  const add = (body, who = token) => send('/empadronamiento', { method: 'POST', token: who, body });
+  const input = {
+    clave: crypto.randomUUID(),
+    servicio: 'reciclables',
+    tipoGenerador: 'domiciliario',
+    predioId: null,
+    nuevoPredio: { direccion: 'Pasaje de ensayo 807', lon: -78.53, lat: -5.63 },
+    representante: { nombre: 'Persona sintética de ensayo', dni: '90000003' },
+    habitantes: 3,
+    consentimiento: true,
+    sticker: 'generar',
+  };
+  assert.equal((await add(input, reader)).status, 403);
+  assert.equal((await add({ ...input, consentimiento: false })).status, 400);
+  assert.equal(
+    (await add({ ...input, representante: { ...input.representante, dni: '111' } })).status,
+    400,
+  );
+  const created = await add(input);
+  assert.equal(created.status, 201, await created.clone().text());
+  const confirmed = await created.json();
+  assert.ok(confirmed.sticker);
+  const repeated = await add(input);
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).sticker, confirmed.sticker);
+  assert.equal((await add({ ...input, habitantes: 4 })).status, 409);
+  const { id } = sqlite.prepare('SELECT id FROM predio').get();
+  const duplicate = {
+    ...input,
+    clave: crypto.randomUUID(),
+    predioId: id,
+    nuevoPredio: null,
+    representante: { nombre: 'Otra persona sintética', dni: '90000004' },
+  };
+  assert.equal((await add(duplicate)).status, 409);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM persona_web').get().n, 1);
+  const detail = await (await send(`/predios/${id}`, { token })).json();
+  assert.equal(detail.participaciones[0].habitantes, 3);
+  assert.equal(detail.personas[0].tipo, 'responsable_servicio');
+  assert.ok(detail.historial.some(({ accion }) => accion === 'padron.empadronado'));
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM codigo_qr_web').get().n, 1);
+});
+
+test('el recorrido de campo registra salida, paso y llegada con estados auditables', async (t) => {
+  const { signin, send, sqlite, env } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const testProgram = {
+    id: 'PRG-TEST',
+    ruta: 'R-TEST',
+    dias: [1, 2, 3, 4, 5, 6, 7],
+    servicio: 'organicos',
+    horaInicio: '07:00',
+    puntos: [{ id: 'PT-A', nombre: 'Punto de prueba', orden: 1, hora: '08:00' }],
+  };
+  env.PREVIEW_DATA = {
+    fetch: async (request) =>
+      new URL(request.url).pathname === '/ensayo/operacion/programaciones.json'
+        ? Response.json({ items: [testProgram] })
+        : new Response(null, { status: 404 }),
+  };
+  const add = (path, body, who = token) => send(path, { method: 'POST', token: who, body });
+  const read = async (path) => {
+    const response = await send(path, { token: reader });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const body = {
+    clave: crypto.randomUUID(),
+    programacionId: testProgram.id,
+    fecha: date,
+    momento: new Date().toISOString(),
+    lon: -78.6,
+    lat: -5.6,
+  };
+  assert.equal((await add('/ruta/salida', body, reader)).status, 403);
+  assert.equal((await add('/ruta/salida', { ...body, programacionId: 'TEST-OTRA' })).status, 404);
+  const starts = await Promise.all([add('/ruta/salida', body), add('/ruta/salida', body)]);
+  assert.deepEqual(starts.map((r) => r.status).sort(), [200, 201]);
+  assert.equal((await add('/ruta/salida', { ...body, clave: crypto.randomUUID() })).status, 409);
+  const path = `/ruta/ejecuciones/${body.clave}`;
+  const paso = { clave: crypto.randomUUID(), tipo: 'paso', puntoId: 'PT-A', momento: body.momento };
+  assert.equal((await add(`${path}/eventos`, { ...paso, puntoId: 'PT-B' })).status, 400);
+  assert.equal((await add(`${path}/interrumpir`, { motivo: 'Avería de ensayo' })).status, 200);
+  assert.equal((await add(`${path}/eventos`, paso)).status, 409);
+  assert.equal((await add(`${path}/reanudar`, {})).status, 200);
+  assert.equal((await add(`${path}/eventos`, paso)).status, 201);
+  assert.equal((await add(`${path}/eventos`, paso)).status, 200);
+  assert.equal((await add(`${path}/eventos`, { ...paso, clave: crypto.randomUUID() })).status, 409);
+  const llegada = {
+    clave: crypto.randomUUID(),
+    tipo: 'llegada',
+    momento: new Date().toISOString(),
+  };
+  assert.equal((await add(`${path}/eventos`, llegada)).status, 201);
+  const detail = await read(`/operacion/ejecuciones/${body.clave}`);
+  assert.equal(detail.estado, 'completada');
+  assert.equal(detail.puntos[0].momento, body.momento);
+  assert.equal(detail.eventos.at(-1).destino, 'planta');
+  const board = await read('/operacion/dia');
+  assert.equal(board.rutas[0].ejecucionId, body.clave);
+  assert.equal(board.rutas[0].pasados, 1);
+  assert.equal(board.semana.at(-1).completadas, 1);
+  assert.equal((await read('/ruta/dia')).programas[0].ejecucion.puedeRegistrar, false);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM recorrido_evento_web').get().total, 4);
 });
 
 test('personas y unidades mantienen su alcance, vigencia, historial y permisos', async (t) => {
@@ -418,7 +539,7 @@ test('Campo conserva una entrega al volver a consultar el expediente', async (t)
   const body = {
     clave,
     participacionId,
-    fecha: '2026-05-02',
+    fecha: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date()),
     resultado: 'entrego',
     entregas: [{ material: 'Residuos orgánicos', cantidad: null }],
   };
@@ -445,6 +566,22 @@ test('Campo conserva una entrega al volver a consultar el expediente', async (t)
   };
   const field = await run('/api/gestion/campo?servicio=organicos', { headers: { Cookie: reader } });
   assert.equal((await field.json()).participantes[0].resultado, 'entrego');
+  const totals = await (await send('/resultados/operacion', { token: reader })).json();
+  assert.equal(totals.servicios[0].visitas, 1);
+  assert.equal(totals.servicios[0].hogaresConEntrega, 1);
+  assert.equal(totals.servicios[0].kg, 0);
+  assert.deepEqual(totals.materiales, [
+    { material: 'Residuos orgánicos', entregas: 1, medidas: 0, kg: 0 },
+  ]);
+  const drill = await (
+    await send(
+      `/resultados/visitas?servicio=SIM-ORGANICOS&desde=${body.fecha}&hasta=${body.fecha}`,
+      {
+        token: reader,
+      },
+    )
+  ).json();
+  assert.equal(drill.items[0].id, clave);
 });
 
 test('el sticker vigente abre el predio privado, registra el origen y se puede reemplazar', async (t) => {

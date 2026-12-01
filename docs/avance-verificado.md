@@ -168,6 +168,26 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       su expediente. Pasaron once pruebas del Worker, tipos y lint. Worker
       `e26ea6f4-d59d-4179-9120-73f0ea7ed146`.
 
+## Recorrido, empadronamiento y resultados web · 01/12/2026
+
+- [x] Campo registra salida, paso por puntos programados, llegada e interrupciones
+      en D1. Migración `0012`. Chromium móvil registró una salida, un paso y una
+      llegada. Los tres eventos persistieron y el supervisor abrió el recorrido
+      desde Operación en escritorio. Los puntos provienen de la programación
+      local de ensayo. La web no solicita la ubicación GPS del chofer.
+- [x] Campo permite buscar un predio para inscribirlo o marcar un nuevo punto.
+      Migración `0013`. En móvil se inscribió un predio de ensayo, se emitió su QR
+      y se registró una visita. La API devolvió la inscripción en el expediente
+      y la visita en Resultados. Se probó en API el alta de un predio con punto
+      marcado, atomicidad, duplicados, permisos y repetición de solicitudes.
+- [x] Resultados consolida visitas, entregas y padrón directamente desde D1.
+      El desglose incorpora los registros de Campo, incluso sin medición.
+      Verificado en Worker `1d31d44e-bdfc-4dd4-9520-0f7a6b4f4fc3`.
+      Pasaron 13 pruebas del Worker, 187 del proyecto, tipos y lint.
+- [ ] Pendientes en la web de ensayo: pesaje de oficina, cumplimiento, avisos,
+      edición de programación, revisión espacial, importación general, escritura de
+      servicios, administración de cuentas y cierre mensual con sus reportes.
+
 ## Producto completo con simulación realista · 27/11/2026
 
 Por indicación del gerente, el producto se termina sin esperar la información oficial; lo real se

@@ -31,7 +31,7 @@ export function Avisos({ user }: { user: User }) {
   const retire = useMutation({
     mutationFn: ({ id, motivo }: { id: string; motivo: string }) =>
       management(`/avisos/${id}/retirar`, 'POST', { motivo }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['gestion', 'avisos'] }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['gestion'] }),
   });
   const canWrite = user.rol !== 'consulta';
   const today = limaToday();
@@ -63,12 +63,16 @@ export function Avisos({ user }: { user: User }) {
           onCancel={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
-            void client.invalidateQueries({ queryKey: ['gestion', 'avisos'] });
-            void client.invalidateQueries({ queryKey: ['gestion', 'operacion-dia'] });
+            void client.invalidateQueries({ queryKey: ['gestion'] });
           }}
         />
       )}
       {query.isPending && <div className="pr-skeleton" style={{ height: 160 }} />}
+      {query.isError && <p role="alert">No se pudieron consultar los avisos.</p>}
+      {retire.isError && <p role="alert">{retire.error.message}</p>}
+      {query.isSuccess && items.length === 0 && (
+        <p className="pr-empty">Sin avisos en esta consulta.</p>
+      )}
       {groups.map(
         (g) =>
           g.rows.length > 0 && (

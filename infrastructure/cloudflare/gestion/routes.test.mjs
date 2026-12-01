@@ -59,6 +59,7 @@ function setup(t) {
     readFileSync(new URL('./migrations/0013_empadronamiento_web.sql', import.meta.url), 'utf8'),
   );
   sqlite.exec(readFileSync(new URL('./migrations/0014_pesaje_web.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0015_avisos_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -349,6 +350,59 @@ test('pesaje vincula un ticket neto a la llegada y conserva el historial de anul
     sqlite.prepare('SELECT motivo_anulacion FROM pesaje_web').get().motivo_anulacion,
     'Ensayo de anulación',
   );
+});
+
+test('avisos de ruta se publican, suspende la salida y conserva retiro con autorización', async (t) => {
+  const { signin, send, sqlite, env } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const p = {
+    id: 'PRG-TEST',
+    dias: [1, 2, 3, 4, 5, 6, 7],
+    servicio: 'organicos',
+    horaInicio: '07:00',
+    puntos: [],
+  };
+  env.PREVIEW_DATA = {
+    fetch: async (r) =>
+      new URL(r.url).pathname.endsWith('/programaciones.json')
+        ? Response.json({ items: [p] })
+        : new Response(null, { status: 404 }),
+  };
+  const post = (path, body, who = token) => send(path, { method: 'POST', token: who, body });
+  const draft = {
+    tipo: 'suspension',
+    titulo: 'Ensayo de suspensión de ruta',
+    mensaje: 'Presentación privada de ensayo.',
+    desde: date,
+    hasta: date,
+    programaciones: [p.id],
+  };
+  assert.equal((await post('/avisos', draft, reader)).status, 403);
+  assert.equal((await post('/avisos', { ...draft, programaciones: ['OTRA'] })).status, 400);
+  const created = await post('/avisos', draft);
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const api = async (path) => (await send(path, { token: reader })).json();
+  assert.equal((await api('/ruta/dia')).avisos[0].id, id);
+  assert.equal((await api('/operacion/dia')).rutas[0].situacion, 'suspendida');
+  const salida = {
+    clave: crypto.randomUUID(),
+    programacionId: p.id,
+    fecha: date,
+    momento: new Date().toISOString(),
+  };
+  assert.equal((await post('/ruta/salida', salida)).status, 409);
+  assert.equal(
+    (await post(`/avisos/${id}/retirar`, { motivo: 'Retiro de ensayo' }, reader)).status,
+    403,
+  );
+  assert.equal((await post(`/avisos/${id}/retirar`, { motivo: 'Retiro de ensayo' })).status, 204);
+  assert.deepEqual((await api('/ruta/dia')).avisos, []);
+  assert.equal((await api('/avisos?todos=1')).items[0].motivoRetiro, 'Retiro de ensayo');
+  assert.equal((await post('/ruta/salida', salida)).status, 201);
+  assert.equal(sqlite.prepare('SELECT retirado_por FROM aviso_web').get().retirado_por, 'a');
 });
 
 test('personas y unidades mantienen su alcance, vigencia, historial y permisos', async (t) => {

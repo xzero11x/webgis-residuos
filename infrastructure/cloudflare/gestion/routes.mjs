@@ -11,6 +11,7 @@ import { serveUnits } from './units.mjs';
 import { serveRoute } from './recorrido.mjs';
 import { enroll } from './enroll.mjs';
 import { serveWeighing } from './weighing.mjs';
+import { serveNotices } from './notices.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -127,6 +128,8 @@ export async function serveManagement(request, env, actor) {
     return serveRoute(request, env, actor, path, test);
   if (path === '/vehiculos' || path === '/pesajes' || path.startsWith('/pesajes/'))
     return serveWeighing(request, database, actor, path, test);
+  if (path === '/avisos' || path.startsWith('/avisos/'))
+    return serveNotices(request, env, actor, path, test);
   if (request.method === 'POST' && path === '/visitas')
     return test ? addFieldVisit(request, database, actor) : fixtureBlocked();
   if (request.method === 'POST' && path === '/empadronamiento')
@@ -142,7 +145,7 @@ export async function serveManagement(request, env, actor) {
     return serveUnits(request, database, actor, path, test);
   const operation = /^\/predios\/([^/]+)\/operacion$/.exec(path);
   if (readOnly && operation)
-    return test ? predioOperation(database, operation[1]) : fixtureBlocked();
+    return test ? predioOperation(database, operation[1], request, env) : fixtureBlocked();
   if (path === '/predios' || path.startsWith('/predios/'))
     return servePredios(request, database, actor, test);
   const service = /^\/servicios\/([^/]+)\/operacion$/.exec(path);

@@ -27,7 +27,7 @@ export function OperacionPage() {
 
 function Operacion({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
-  const views = usesCloudflareSession ? VIEWS.filter(({ id }) => id !== 'avisos') : VIEWS;
+  const views = VIEWS;
   const current = views.find((v) => v.id === params.get('vista')) ?? VIEWS[0];
   const go = (vista: string) => setParams({ vista }, { replace: false });
   return (

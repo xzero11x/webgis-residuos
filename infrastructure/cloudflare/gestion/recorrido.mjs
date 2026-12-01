@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { failure, fixtureBlocked, json, readInput, testGuard } from './http.mjs';
 import { serveSnapshot } from '../snapshots.mjs';
+import { activeNotices, offset as shiftDay, suspended } from './notices.mjs';
 
 const dateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' });
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
@@ -49,12 +50,6 @@ const missing = () => failure(404, 'NOT_FOUND', 'No se encontró el recorrido.')
 const blocked = () => failure(403, 'FORBIDDEN', 'Tu perfil no puede registrar en este recorrido.');
 const conflict = (message = 'El estado cambió. Recarga el recorrido.') =>
   failure(409, 'ROUTE_CONFLICT', message);
-
-function shiftDay(date, days) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
-}
 
 function moment(date, text) {
   const at = new Date(text).getTime();
@@ -145,14 +140,21 @@ async function startRoute(request, db, env, actor, today) {
   const program = options.find((p) => p.id === programacionId);
   if (!program)
     return failure(404, 'SCHEDULE_NOT_FOUND', 'La ruta no está programada para ese día.');
-  const row = await db
-    .prepare(
-      `INSERT INTO recorrido_web(id,programacion_id,fecha,programa,conductor_id,salida)
+  let row;
+  try {
+    row = await db
+      .prepare(
+        `INSERT INTO recorrido_web(id,programacion_id,fecha,programa,conductor_id,salida)
     SELECT ?,?,?,?,?,? WHERE ${writer} AND ${testGuard}
     ON CONFLICT DO NOTHING RETURNING id,estado,fecha`,
-    )
-    .bind(clave, program.id, fecha, JSON.stringify(program), actor.id, at, actor.id)
-    .first();
+      )
+      .bind(clave, program.id, fecha, JSON.stringify(program), actor.id, at, actor.id)
+      .first();
+  } catch (error) {
+    if (String(error?.message).includes('ROUTE_SUSPENDED'))
+      return conflict('La ruta está suspendida por un aviso vigente.');
+    throw error;
+  }
   if (row) return json(row, 201);
   const concurrent = await findExecution(db, clave);
   return concurrent?.conductor_id === actor.id &&
@@ -295,7 +297,7 @@ async function board(request, env, today) {
   const date = new URL(request.url).searchParams.get('fecha') ?? today;
   const earliest = shiftDay(today, -13);
   if (!z.iso.date().safeParse(date).success || date < earliest || date > today) return bad();
-  const [items, { results }, old, visits, { results: weights }] = await Promise.all([
+  const [items, { results }, old, visits, { results: weights }, notices] = await Promise.all([
     programs(request, env, date),
     dateExecutions(db, date),
     serveSnapshot(request, env.PREVIEW_DATA ?? env.ASSETS, `operacion/${date}`),
@@ -307,6 +309,7 @@ async function board(request, env, today) {
       )
       .bind(date, today)
       .all(),
+    activeNotices(db, date, date),
   ]);
   if (!items) return failure(503, 'SCHEDULE_UNAVAILABLE', 'No se pudo consultar la programación.');
   const prior = old.ok ? await old.json() : {};
@@ -327,6 +330,8 @@ async function board(request, env, today) {
         const weight = weights.find((item) => item.ejecucion_id === row.id);
         return weight ? { ...result, tickets: weight.tickets, netoKg: weight.netoKg } : result;
       }
+      if (suspended(notices, date, p.id))
+        return { ...boardRow(p, null, [], historic), situacion: 'suspendida' };
       const sample = prior.rutas?.find(
         (item) => item.ruta === p.ruta && item.servicio === p.servicio,
       );
@@ -348,7 +353,7 @@ async function board(request, env, today) {
   if (!historic) {
     const current = {
       fecha: date,
-      programadas: rows.length,
+      programadas: rows.filter((r) => r.situacion !== 'suspendida').length,
       ejecutadas: rows.filter((r) => r.ejecucionId).length,
       completadas: rows.filter((r) => r.situacion === 'completada').length,
       pasos: rows.reduce((sum, r) => sum + r.pasados, 0),
@@ -379,7 +384,7 @@ async function board(request, env, today) {
       a.fecha.localeCompare(b.fecha),
     ),
     visitas: [...(historic ? (prior.visitas ?? []) : []), visits],
-    avisos: [],
+    avisos: notices,
   });
 }
 
@@ -448,7 +453,7 @@ async function period(request, env, today, path) {
       siguiente: results.length > 25,
     });
   }
-  const [schedule, { results }, { results: first }] = await Promise.all([
+  const [schedule, { results }, { results: first }, notices] = await Promise.all([
     programs(request, env),
     db.prepare(countedRuns).bind(desde, hasta).all(),
     db
@@ -456,6 +461,7 @@ async function period(request, env, today, path) {
         'SELECT programacion_id,min(fecha) AS primera FROM recorrido_web GROUP BY programacion_id',
       )
       .all(),
+    activeNotices(db, desde, hasta),
   ]);
   if (!schedule)
     return failure(503, 'SCHEDULE_UNAVAILABLE', 'No se pudo consultar la programación.');
@@ -474,7 +480,11 @@ async function period(request, env, today, path) {
           date <= hasta;
           date = shiftDay(date, 1)
         ) {
-          if (p.dias.includes(weekdayOf(date))) scheduled++;
+          if (
+            p.dias.includes(weekdayOf(date)) &&
+            (!suspended(notices, date, p.id) || completed.some((r) => r.fecha === date))
+          )
+            scheduled++;
         }
       }
       return {
@@ -504,9 +514,10 @@ export async function serveRoute(request, env, actor, path, test) {
   if (request.method === 'GET' && path === '/ruta/dia') {
     const date = url.searchParams.get('fecha') ?? today;
     if (!z.iso.date().safeParse(date).success) return bad();
-    const [items, { results }] = await Promise.all([
+    const [items, { results }, notices] = await Promise.all([
       programs(request, env, date),
       dateExecutions(db, date),
+      activeNotices(db, date),
     ]);
     if (!items)
       return failure(503, 'SCHEDULE_UNAVAILABLE', 'No se pudo consultar la programación.');
@@ -533,7 +544,7 @@ export async function serveRoute(request, env, actor, path, test) {
           };
         }),
       ),
-      avisos: [],
+      avisos: notices,
     });
   }
   if (request.method === 'GET' && path === '/operacion/dia') return board(request, env, today);

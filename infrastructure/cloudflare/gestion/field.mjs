@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isValidCode, normalizeCode } from '../../../backend/src/shared/codigo-qr.ts';
 import { failure, json, readInput, testGuard } from './http.mjs';
+import { activeNotices, matchesNotice } from './notices.mjs';
 
 const allowedMaterials = {
   'SIM-ORGANICOS': ['Residuos orgánicos'],
@@ -138,8 +139,13 @@ export async function fieldSnapshot(file, database) {
     .bind(snapshot.fecha)
     .all();
   const visits = new Map(results.map((v) => [v.participacion_id, v]));
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const notices = await activeNotices(database, today);
   return json({
     ...snapshot,
+    avisos: notices.filter(
+      (a) => !a.programaciones.length || snapshot.programas?.some((p) => matchesNotice(a, p.id)),
+    ),
     participantes: snapshot.participantes.map((p) => {
       const saved = visits.get(p.participacionId);
       return saved ? { ...p, resultado: saved.resultado, entregas: JSON.parse(saved.entregas) } : p;
@@ -167,6 +173,7 @@ export async function fieldRegister(database, kind) {
   return json({
     fecha,
     programas: [],
+    avisos: (await activeNotices(database, fecha)).filter((a) => !a.programaciones.length),
     participantes: results.map((p) => ({ ...p, horaEstimada: null, historial: [] })),
   });
 }

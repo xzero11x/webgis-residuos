@@ -184,9 +184,6 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       El desglose incorpora los registros de Campo, incluso sin medición.
       Verificado en Worker `1d31d44e-bdfc-4dd4-9520-0f7a6b4f4fc3`.
       Pasaron 13 pruebas del Worker, 187 del proyecto, tipos y lint.
-- [ ] Pendientes en la web de ensayo: avisos,
-      edición de programación, revisión espacial, importación general, escritura de
-      servicios, administración de cuentas y cierre mensual con sus reportes.
 
 ## Pesaje de oficina y cumplimiento en Cloudflare · 01/12/2026
 
@@ -198,6 +195,22 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       netos en el recorrido y en Cumplimiento móvil y se anuló con motivo.
       La llegada volvió a figurar como pendiente y el perfil de consulta recibió
       HTTP 403 al intentar anular. Pasaron 14 pruebas del Worker y 187 del proyecto.
+
+## Avisos, suspensión y próximos pendientes en Cloudflare · 01/12/2026
+
+- [x] Migración `0015`. Avisos por ruta o generales, con responsable, vigencia y
+      retiro motivado. Las suspensiones se reflejan en el tablero y bloquean la
+      salida en API y en el móvil. El registro previo a un aviso se conserva.
+- [x] En el Worker privado `404890a7-2a16-4369-b3af-dbdd728ae9e4` se publicó y
+      retiró un aviso sintético desde Operación. Se verificó en Campo y en la
+      página del sticker en móvil, en el horario del expediente por API y en el
+      bloqueo de salida. Pasaron 15 pruebas del Worker, 187 del proyecto, tipos y lint.
+- [ ] Pendientes en la web de ensayo: edición de programación, revisión espacial,
+      importación general de predios, escritura y correcciones generales de servicios,
+      administración de cuentas, cierre mensual y exportaciones institucionales.
+- [ ] El despliegue directo está verificado. GitHub Actions se dispara con los
+      pushes a `main` y compila. Está configurada la variable `CLOUDFLARE_ACCOUNT_ID`.
+      Falta el secreto `CLOUDFLARE_API_TOKEN` para verificar una publicación desde Actions.
 
 ## Producto completo con simulación realista · 27/11/2026
 

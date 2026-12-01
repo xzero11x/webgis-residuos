@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isValidCode, newCode, normalizeCode } from '../../../backend/src/shared/codigo-qr.ts';
 import { serveSnapshot } from '../snapshots.mjs';
 import { failure, fixtureBlocked, json, readInput, testGuard } from './http.mjs';
+import { activeNotices, matchesNotice } from './notices.mjs';
 
 const kinds = { 'SIM-ORGANICOS': 'organicos', 'SIM-RECICLABLES': 'reciclables' };
 const serviceFilter = z.enum(['todos', 'organicos', 'reciclables']).default('todos');
@@ -169,23 +170,30 @@ async function issueBatch(request, database, actor) {
   return json({ generados: applied.reduce((total, row) => total + row.results.length, 0) }, 201);
 }
 
-async function scheduleFor(request, env, id) {
+export async function scheduleFor(request, env, id) {
   const data = env.PREVIEW_DATA ?? env.ASSETS;
   if (!data) return [];
   const snapshots = await Promise.all(
     Object.values(kinds).map((kind) => serveSnapshot(request, data, `campo-${kind}`)),
   );
   const published = [];
+  const notices = await activeNotices(env.GESTION_DB, today());
   for (const response of snapshots) {
     if (!response.ok) continue;
     const snapshot = await response.json();
+    if (!Array.isArray(snapshot.programas) || !Array.isArray(snapshot.participantes)) continue;
     for (const participant of snapshot.participantes.filter((row) => row.predioId === id)) {
       const program =
         snapshot.programas.find((p) => p.id === participant.programa) ??
         (snapshot.programas.length === 1 ? snapshot.programas[0] : null);
       if (program)
         published.push({
-          program: { ...program, horaEstimada: participant.horaEstimada, base: 'plano' },
+          program: {
+            ...program,
+            horaEstimada: participant.horaEstimada,
+            base: 'plano',
+            avisos: notices.filter((notice) => matchesNotice(notice, program.id)),
+          },
           fecha: snapshot.fecha,
           participacionId: participant.participacionId,
         });

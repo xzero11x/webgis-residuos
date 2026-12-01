@@ -370,7 +370,7 @@ function Chofer({ user }: { user: User }) {
                 <button
                   type="button"
                   className="ch-boton is-primario"
-                  disabled={busy}
+                  disabled={busy || (usesCloudflareSession && suspendedToday)}
                   onClick={() => void record('salida')}
                   data-testid="ch-sali"
                 >

@@ -22,6 +22,7 @@ import { QrScanner } from '@/features/qr/qr-scanner';
 import { QrVisit } from '@/features/qr/qr-visit';
 import { Empadronar } from '@/features/padron/empadronar';
 import { enqueue, isOffline, useQueue } from '@/lib/cola-envios';
+import { AVISO_TIPO, type Aviso } from '@/features/operacion/tipos';
 
 // Recorrido de campo: lista del día por hora estimada de paso y registro de la visita en uno o dos
 // toques (entregó con materiales y kilos, no entregó o ausente). Pensado para el celular.
@@ -77,6 +78,7 @@ export function CampoPage() {
 }
 
 type MuestraCampo = Omit<Route, 'participantes'> & {
+  avisos?: Aviso[];
   participantes: Pick<
     Participant,
     | 'direccion'
@@ -207,6 +209,14 @@ function CampoMuestra({ user }: { user: User }) {
           {query.data?.programas.map((p) => (
             <p key={p.id} className="cp-programa">
               <Clock3 size={14} aria-hidden="true" /> {p.nombre} · {p.horaInicio}–{p.horaFin}
+            </p>
+          ))}
+          {query.data?.avisos?.map((notice) => (
+            <p key={notice.id} className="pr-notice">
+              <strong>
+                {AVISO_TIPO[notice.tipo]} · {notice.titulo}
+              </strong>{' '}
+              {notice.mensaje}
             </p>
           ))}
         </header>

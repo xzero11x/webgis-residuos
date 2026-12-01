@@ -273,8 +273,10 @@ antes de publicar.
 
 El flujo de GitHub Actions publica los cambios de `main` a partir del repositorio,
 con `CLOUDFLARE_API_TOKEN` como secreto y `CLOUDFLARE_ACCOUNT_ID` como variable.
-El token requiere permiso de despliegue de Workers y de migración D1 de la cuenta
-de la presentación. El sitio consulta la muestra a través del Worker interno
+En [Secrets and variables · Actions](https://github.com/xzero11x/webgis-residuos/settings/secrets/actions),
+usa **New repository secret** para guardar el valor de `CLOUDFLARE_API_TOKEN`.
+Al crear el token en Cloudflare, asigna **Workers Scripts · Edit** y **D1 · Edit**
+solo para la cuenta de la presentación. El sitio consulta la muestra a través del Worker interno
 `bagua-master-datos`. Para renovar la muestra desde PostgreSQL se usa el comando
 local `npm run publicar:web`.
 

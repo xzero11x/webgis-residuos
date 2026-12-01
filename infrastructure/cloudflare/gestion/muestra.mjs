@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { failure, json } from './http.mjs';
 import { fieldHistory } from './field.mjs';
+import { scheduleFor } from './qr.mjs';
 
 const pageSize = 25;
 const current = 'm.version_fuente=(SELECT version FROM muestra_revision WHERE id=1)';
@@ -44,7 +45,7 @@ export async function predioActivity(database, id) {
   return { asignaciones, participaciones, entregas };
 }
 
-export async function predioOperation(database, id) {
+export async function predioOperation(database, id, request, env) {
   if (!z.uuid().safeParse(id).success)
     return failure(400, 'INVALID_INPUT', 'Identificador de predio no válido.');
   const row = await database
@@ -56,9 +57,13 @@ export async function predioOperation(database, id) {
     .bind(id)
     .first();
   if (!row) return failure(404, 'NOT_FOUND', 'Predio no encontrado.');
-  const participaciones = await memberships(database, id);
+  const [participaciones, schedule] = await Promise.all([
+    memberships(database, id),
+    scheduleFor(request, env, id),
+  ]);
+  const horarios = [...new Map(schedule.map(({ program }) => [program.id, program])).values()];
   const { visitas = [], entregas = [] } = JSON.parse(row.datos ?? '{}');
-  if (!participaciones.length) return json({ horarios: [], participaciones: [] });
+  if (!participaciones.length) return json({ horarios, participaciones: [] });
   const field = await fieldHistory(database, id);
   const kilograms = new Map();
   for (const e of entregas) {
@@ -66,7 +71,7 @@ export async function predioOperation(database, id) {
       kilograms.set(e.visita_id, (kilograms.get(e.visita_id) ?? 0) + Number(e.cantidad));
   }
   return json({
-    horarios: [],
+    horarios,
     participaciones: participaciones.map((p) => {
       const captured = field.filter((v) => v.participacion_id === p.id);
       for (const v of captured)

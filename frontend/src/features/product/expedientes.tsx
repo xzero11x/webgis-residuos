@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { usesCloudflareSession } from '@/config/env';
 import { management, type Person, type Predio, type User } from '@/features/gestion/api';
 import { PredioForm } from '@/features/gestion/predio-form';
 import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
@@ -38,7 +37,7 @@ function Records({ user }: { user: User }) {
   const client = useQueryClient();
   const edits = useWorkspaceEdits();
   const personal = user.rol !== 'consulta';
-  const peopleEnabled = personal && !usesCloudflareSession;
+  const peopleEnabled = personal;
   const view = params.get('vista') === 'personas' && peopleEnabled ? 'personas' : 'predios';
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [term, setTerm] = useState(search);

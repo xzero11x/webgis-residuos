@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management, localDay, showDay, type Detail, type Person, type User } from './api';
 import { useWorkspaceEdits } from './workspace-edits-context';
 import { historyLabels } from './labels';
@@ -180,7 +181,10 @@ export function PredioDetail({
         <span>Ubicación {p.estado_ubicacion}</span>
       </div>
       <div className="gm-tabs" role="tablist" aria-label="Secciones del predio">
-        {['Resumen', 'Personas', 'Servicios', 'Entregas', 'Historial', 'Unidades'].map((name) => (
+        {(usesCloudflareSession
+          ? ['Resumen', 'Personas', 'Historial', 'Unidades']
+          : ['Resumen', 'Personas', 'Servicios', 'Entregas', 'Historial', 'Unidades']
+        ).map((name) => (
           <button
             key={name}
             role="tab"
@@ -321,7 +325,7 @@ export function PredioDetail({
                           {v.hasta ? ` a ${showDay(v.hasta)}` : ''}
                         </span>
                         <small>{v.evidencia}</small>
-                        {editable && !v.hasta && (
+                        {editable && !v.hasta && !v.id.startsWith('padron-') && (
                           <button
                             className="gm-link"
                             onClick={() => setClosing({ kind: 'vinculos', id: v.id })}

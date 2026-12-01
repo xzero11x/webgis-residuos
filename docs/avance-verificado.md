@@ -157,6 +157,17 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
       funciones restantes del servidor, entre ellas altas desde el mapa, operación del
       vehículo, pesaje, avisos, revisión espacial, importación general y cierre mensual.
 
+## Personas y unidades en Cloudflare · 01/12/2026
+
+- [x] Vinculación de personas de prueba y unidades por expediente, con vigencia,
+      evidencia, historial y búsqueda. Las relaciones a nivel de unidad tienen
+      sus propias restricciones. Migración `0011` en D1.
+- [x] En la web privada se registraron una persona y una unidad desde el
+      expediente en escritorio y se recuperaron desde móvil. La API devolvió
+      HTTP 403 al perfil de consulta al buscar personas y omitió los nombres en
+      su expediente. Pasaron once pruebas del Worker, tipos y lint. Worker
+      `e26ea6f4-d59d-4179-9120-73f0ea7ed146`.
+
 ## Producto completo con simulación realista · 27/11/2026
 
 Por indicación del gerente, el producto se termina sin esperar la información oficial; lo real se

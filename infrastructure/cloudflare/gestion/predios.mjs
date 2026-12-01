@@ -7,6 +7,8 @@ import {
 import { failure, fixtureBlocked, json, readInput, testGuard, unavailable } from './http.mjs';
 import { predioActivity } from './muestra.mjs';
 import { fieldHistory } from './field.mjs';
+import { findPeople, linkedPeople } from './people.mjs';
+import { findUnits } from './units.mjs';
 
 const pageSize = 30;
 const fields = `id,codigo,direccion,sector,uso,observaciones,ubicacion,estado_ubicacion,
@@ -49,7 +51,7 @@ function predio(row) {
   };
 }
 
-export async function searchPredios(database, url) {
+export async function searchPredios(database, url, personal = false, test = false) {
   const query = z
     .object({ q: z.string().trim().min(2).max(100) })
     .strict()
@@ -58,8 +60,9 @@ export async function searchPredios(database, url) {
   const { q } = query.data;
   const { results } = await database
     .prepare(
-      `SELECT id,codigo,direccion,sector,uso,estado_ubicacion,archivado
-       FROM predio WHERE instr(busqueda, ?) > 0
+      `SELECT id,codigo,direccion,sector,uso,estado_ubicacion,archivado,
+        (SELECT count(*) FROM unidad_web u WHERE u.predio_id=p.id AND u.activa=1) AS unidades
+       FROM predio p WHERE instr(busqueda, ?) > 0
        ORDER BY (codigo = ?) DESC,archivado,codigo,id LIMIT 7`,
     )
     .bind(normalize(q), q.toUpperCase())
@@ -70,11 +73,10 @@ export async function searchPredios(database, url) {
       ...row,
       archivado: Boolean(row.archivado),
       sintetica: true,
-      unidades: 0,
     })),
-    unidades: [],
-    personas: [],
-    personasPermitidas: false,
+    unidades: test ? await findUnits(database, q, 5) : [],
+    personas: personal ? await findPeople(database, q, 6) : [],
+    personasPermitidas: personal,
   });
 }
 
@@ -203,7 +205,7 @@ export async function servePredios(request, database, actor, test) {
     );
     return json({
       predio: predio(row),
-      personas: [],
+      personas: test && privateAllowed ? await linkedPeople(database, id) : [],
       ...activity,
       entregas: [...deliveries, ...activity.entregas].sort((a, b) =>
         b.fecha.localeCompare(a.fecha),

@@ -49,6 +49,9 @@ function setup(t) {
   sqlite.exec(readFileSync(new URL('./migrations/0008_visita_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0009_qr_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0010_padron_web.sql', import.meta.url), 'utf8'));
+  sqlite.exec(
+    readFileSync(new URL('./migrations/0011_relaciones_web.sql', import.meta.url), 'utf8'),
+  );
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -157,6 +160,106 @@ test('el acceso privado protege activos y API y revoca las sesiones', async (t) 
   assert.equal((await send('/sesion', { token: enabled })).status, 401);
   delete env.BAGUA_AUTH;
   assert.equal((await send('/sesion', { token: admin })).status, 503);
+});
+
+test('personas y unidades mantienen su alcance, vigencia, historial y permisos', async (t) => {
+  const { signin, send, sqlite } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const add = (path, body, who = token) => send(path, { method: 'POST', token: who, body });
+  const read = async (path, who = token) => {
+    const get = await send(path, { token: who });
+    assert.equal(get.status, 200);
+    return get.json();
+  };
+  const p = await (
+    await add('/predios', {
+      codigo: 'TEST-P-01',
+      direccion: 'Calle Ensayo 801',
+      estadoUbicacion: 'pendiente',
+    })
+  ).json();
+  const other = await (
+    await add('/predios', {
+      codigo: 'TEST-P-02',
+      direccion: 'Calle Ensayo 802',
+      estadoUbicacion: 'pendiente',
+    })
+  ).json();
+  const persona = { codigo: 'TEST-PER-01', nombre: 'Persona Ficticia Vínculos', tipo: 'natural' };
+  const periodo = {
+    desde: '2026-04-01',
+    hasta: null,
+    evidencia: 'Prueba de relaciones y su alcance',
+  };
+  const links = `/predios/${p.id}/vinculos`;
+  assert.equal((await add(links, { persona, tipo: 'ocupante', periodo }, reader)).status, 403);
+  const link = await add(links, { persona, tipo: 'ocupante', periodo });
+  assert.equal(link.status, 201);
+  const { persona_id: personId } = await link.json();
+  assert.equal((await add(links, { personaId: personId, tipo: 'ocupante', periodo })).status, 409);
+  assert.equal((await send(`/personas/${personId}/predios`, { token: reader })).status, 403);
+  assert.equal((await read(`/personas/${personId}/predios`)).vinculos[0].predio_id, p.id);
+  const visibleSearch = (await read('/busqueda?q=Ficticia')).personas;
+  assert.equal(visibleSearch[0].id, personId);
+  assert.deepEqual((await read('/busqueda?q=Ficticia', reader)).personas, []);
+  assert.equal((await read(`/predios/${p.id}`)).personas[0].persona_id, personId);
+  assert.deepEqual((await read(`/predios/${p.id}`, reader)).personas, []);
+
+  const unitPath = `/predios/${p.id}/unidades`;
+  const data = {
+    codigo: 'A1',
+    tipo: 'seccion',
+    nombre: 'Segundo nivel',
+    evidencia: 'Prueba de unidad',
+  };
+  assert.equal((await add(unitPath, data, reader)).status, 403);
+  const created = await add(unitPath, data);
+  assert.equal(created.status, 201);
+  const { id: unitId } = await created.json();
+  assert.equal((await add(unitPath, { ...data, codigo: 'a1' })).status, 409);
+  const unitLink = `${unitPath}/${unitId}/relaciones`;
+  assert.equal(
+    (
+      await add(`/predios/${other.id}/unidades/${unitId}/relaciones`, {
+        personaId: personId,
+        tipo: 'responsable',
+        periodo,
+      })
+    ).status,
+    404,
+  );
+  const relation = await add(unitLink, { personaId: personId, tipo: 'responsable', periodo });
+  assert.equal(relation.status, 201);
+  const rel = await relation.json();
+  assert.equal(
+    (await add(unitLink, { personaId: personId, tipo: 'responsable', periodo })).status,
+    409,
+  );
+  assert.deepEqual((await read(unitLink, reader)).items, []);
+  const close = { hasta: '2026-05-01', motivo: 'Cierre de prueba', version: 1 };
+  assert.equal((await add(`${unitLink}/${rel.id}/cerrar`, { ...close, version: 9 })).status, 409);
+  assert.equal((await add(`${unitLink}/${rel.id}/cerrar`, close)).status, 200);
+  assert.equal((await read(`/personas/${personId}/predios`)).unidades[0].hasta, '2026-05-01');
+  const archive = `/predios/${p.id}/archivo`;
+  assert.equal(
+    (await add(archive, { archivado: true, version: 1, motivo: 'Archivo de prueba' })).status,
+    200,
+  );
+  assert.equal((await add(unitPath, { ...data, codigo: 'B1' })).status, 409);
+  assert.equal((await read(unitPath)).items.length, 1);
+  assert.equal(
+    (await add(archive, { archivado: false, version: 2, motivo: 'Restauración de prueba' })).status,
+    200,
+  );
+  assert.equal((await read('/unidades/buscar?q=Segundo')).items[0].id, unitId);
+  assert.ok(
+    sqlite
+      .prepare(
+        "SELECT 1 FROM historial_predio WHERE predio_id=? AND accion='unidad.relacion_cerrada'",
+      )
+      .get(p.id),
+  );
 });
 
 test('el padrón valida, concilia, conserva una revisión y revierte sin borrar expedientes', async (t) => {

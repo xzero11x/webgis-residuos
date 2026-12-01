@@ -5,6 +5,8 @@ import { readAudit } from './audit.mjs';
 import { addFieldVisit } from './field.mjs';
 import { serveQr } from './qr.mjs';
 import { servePadron } from './padron.mjs';
+import { servePeople, servePropertyLinks } from './people.mjs';
+import { serveUnits } from './units.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -86,7 +88,6 @@ export async function serveManagement(request, env, actor) {
   )
     return failure(403, 'INVALID_ORIGIN', 'Solicitud no permitida.');
   if (readOnly && path === '/sesion') return json(actor);
-  if (readOnly && path === '/busqueda') return searchPredios(database, url);
   if (readOnly && path === '/catalogos/materiales') {
     const items = await listCatalog(database, 'material', true);
     return json({
@@ -108,6 +109,8 @@ export async function serveManagement(request, env, actor) {
   if (readOnly && path === '/entorno') {
     return json({ fixturesPermitidos: test, accesoLibre: false });
   }
+  if (readOnly && path === '/busqueda')
+    return searchPredios(database, url, test && actor.rol !== 'consulta', test);
   if (readOnly && path === '/auditoria')
     return test ? readAudit(database, url, actor) : fixtureBlocked();
   if (request.method === 'POST' && path === '/visitas')
@@ -115,6 +118,12 @@ export async function serveManagement(request, env, actor) {
   if (path.startsWith('/padron/')) return servePadron(request, database, actor, path, test);
   const qr = await serveQr(request, env, actor, test);
   if (qr) return qr;
+  if (path === '/personas' || path.startsWith('/personas/'))
+    return servePeople(request, database, actor, path, test);
+  const links = /^\/predios\/([^/]+)\/vinculos(?:\/([^/]+)\/cerrar)?$/.exec(path);
+  if (links) return servePropertyLinks(request, database, actor, links[1], links[2], test);
+  if (path === '/unidades/buscar' || /^\/predios\/[^/]+\/unidades(?:\/|$)/.test(path))
+    return serveUnits(request, database, actor, path, test);
   const operation = /^\/predios\/([^/]+)\/operacion$/.exec(path);
   if (readOnly && operation)
     return test ? predioOperation(database, operation[1]) : fixtureBlocked();

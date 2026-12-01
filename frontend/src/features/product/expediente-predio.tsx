@@ -66,7 +66,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
     queryKey: ['gestion', 'unidades', id],
     queryFn: ({ signal }) =>
       management<{ items: UnitRow[] }>(`/predios/${id}/unidades`, 'GET', undefined, signal),
-    enabled: query.isSuccess && !usesCloudflareSession,
+    enabled: query.isSuccess,
     retry: false,
   });
   const spatial = useSpatialLinks(usesCloudflareSession ? '' : id);
@@ -241,7 +241,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <ClipboardPlus /> Registrar entrega
                 </Button>
               )}
-              {editable && !usesCloudflareSession && (
+              {editable && (
                 <Button variant="outline" onClick={() => setSheet('gestionar')}>
                   <SlidersHorizontal /> Gestionar relaciones
                 </Button>
@@ -264,12 +264,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
           />
         </div>
 
-        <div
-          className="pr-card pr-stats"
-          role="group"
-          aria-label="Resumen del expediente"
-          style={usesCloudflareSession ? { display: 'none' } : undefined}
-        >
+        <div className="pr-card pr-stats" role="group" aria-label="Resumen del expediente">
           <button type="button" className="pr-stat" onClick={() => goTo('personas')}>
             <span className="pr-stat-value">
               {data.personasPermitidas ? data.personas.length : '—'}
@@ -296,7 +291,6 @@ function Dossier({ id, user }: { id: string; user: User }) {
           <div>
             <section
               id="personas"
-              hidden={usesCloudflareSession}
               className="pr-section"
               style={{ marginTop: 0 }}
               aria-labelledby="h-personas"
@@ -348,12 +342,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
               </div>
             </section>
 
-            <section
-              id="unidades"
-              className="pr-section"
-              aria-labelledby="h-unidades"
-              hidden={usesCloudflareSession}
-            >
+            <section id="unidades" className="pr-section" aria-labelledby="h-unidades">
               <div className="pr-section-head">
                 <div>
                   <h2 id="h-unidades">Unidades y secciones</h2>

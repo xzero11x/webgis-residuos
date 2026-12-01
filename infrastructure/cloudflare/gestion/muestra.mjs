@@ -6,7 +6,9 @@ const pageSize = 25;
 const current = 'm.version_fuente=(SELECT version FROM muestra_revision WHERE id=1)';
 const filter = z
   .object({
-    tipo: z.enum(['asignaciones', 'participaciones', 'entregas']).default('asignaciones'),
+    tipo: z
+      .enum(['asignaciones', 'participaciones', 'entregas', 'unidades'])
+      .default('asignaciones'),
     page: z.coerce.number().int().min(1).max(100000).default(1),
   })
   .strict();
@@ -107,28 +109,40 @@ export async function serviceActivity(database, url, id) {
     .first();
   if (!service) return failure(404, 'NOT_FOUND', 'Servicio no encontrado.');
   const source =
-    tipo === 'participaciones'
+    tipo === 'unidades'
       ? database
           .prepare(
             `
+    SELECT json_object('id',r.id,'desde',r.desde,'hasta',r.hasta,'estado',r.estado,
+      'unidad_id',u.id,'unidad_codigo',u.codigo,'unidad_nombre',u.nombre,'unidad_activa',json(iif(u.activa=1,'true','false'))) AS detalle,
+      p.id AS predio_id,p.codigo,p.direccion,p.archivado
+    FROM relacion_unidad_web r JOIN unidad_web u ON u.id=r.unidad_id JOIN predio p ON p.id=u.predio_id
+    WHERE r.servicio_id=? ORDER BY r.desde DESC,r.id LIMIT ? OFFSET ?
+  `,
+          )
+          .bind(id, pageSize + 1, (page - 1) * pageSize)
+      : tipo === 'participaciones'
+        ? database
+            .prepare(
+              `
     SELECT json_object('id',a.id,'desde',a.desde,'hasta',a.hasta,'codigoPadron',a.codigo_padron) AS detalle,
       p.id AS predio_id,p.codigo,p.direccion,p.archivado
     FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
     WHERE a.servicio_id=? ORDER BY a.desde DESC,a.id LIMIT ? OFFSET ?
   `,
-          )
-          .bind(id, pageSize + 1, (page - 1) * pageSize)
-      : database
-          .prepare(
-            `
+            )
+            .bind(id, pageSize + 1, (page - 1) * pageSize)
+        : database
+            .prepare(
+              `
     SELECT e.value AS detalle, p.id AS predio_id, p.codigo, p.direccion, p.archivado
     FROM muestra_predio m JOIN predio p ON p.id=m.predio_id, json_each(m.datos, ?) e
     WHERE ${current} AND json_extract(e.value,'$.servicio_id')=?
     ORDER BY coalesce(json_extract(e.value,'$.fecha'),json_extract(e.value,'$.desde')) DESC,
              json_extract(e.value,'$.id') LIMIT ? OFFSET ?
   `,
-          )
-          .bind(`$.${tipo}`, id, pageSize + 1, (page - 1) * pageSize);
+            )
+            .bind(`$.${tipo}`, id, pageSize + 1, (page - 1) * pageSize);
   const { results } = await source.all();
   return json({
     servicio: { ...service, activo: Boolean(service.activo), sintetico: true },

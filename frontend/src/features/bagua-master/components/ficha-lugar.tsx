@@ -219,7 +219,7 @@ export function FichaPredio({
       management<{ items: { id: string; codigo: string; nombre: string; activa: boolean }[] }>(
         `/predios/${id}/unidades`,
       ),
-    enabled: detail.isSuccess && !usesCloudflareSession,
+    enabled: detail.isSuccess,
     retry: false,
   });
   const session = useQuery({
@@ -302,7 +302,7 @@ export function FichaPredio({
             </p>
           )}
 
-          <section className="fl-sec" aria-labelledby="fl-quien" hidden={usesCloudflareSession}>
+          <section className="fl-sec" aria-labelledby="fl-quien">
             <h3 id="fl-quien">Quién</h3>
             {!detail.data.personasPermitidas ? (
               <p className="fl-muted">Tu perfil no muestra nombres de personas.</p>

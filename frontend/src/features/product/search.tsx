@@ -281,12 +281,12 @@ export function UniversalSearch() {
           value={value}
           placeholder={
             usesCloudflareSession
-              ? 'Buscar predio o ruta…'
+              ? 'Buscar predio, persona, unidad o ruta…'
               : 'Buscar predio, persona, ruta o lugar…'
           }
           aria-label={
             usesCloudflareSession
-              ? 'Buscar predio o ruta'
+              ? 'Buscar predio, persona, unidad o ruta'
               : 'Buscar predio, persona, unidad, ruta, calle o lugar'
           }
           aria-expanded={open}

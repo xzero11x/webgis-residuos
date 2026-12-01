@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, UserX, X } from 'lucide-react';
 import { management } from '@/features/gestion/api';
+import { usesCloudflareSession } from '@/config/env';
 import { DeliveryForm, type Kind } from '@/features/product/delivery-form';
 import { formatCode } from './codigo-qr';
 import './qr.css';
@@ -13,7 +14,13 @@ type Result = 'entrego' | 'no_entrego' | 'ausente';
 interface Scan {
   codigo: string;
   fecha: string;
-  predio: { id: string; codigo: string; direccion: string; sector: string | null };
+  predio: {
+    id: string;
+    codigo: string;
+    direccion: string;
+    sector: string | null;
+    archivado?: boolean;
+  };
   participaciones: {
     participacionId: string;
     servicio: string;
@@ -65,6 +72,7 @@ export function QrVisit({
         clave: crypto.randomUUID(),
         fecha: date,
         origen: via,
+        ...(usesCloudflareSession ? { codigoQr: code } : {}),
         observaciones: '',
         ...body,
       }),
@@ -130,7 +138,9 @@ export function QrVisit({
                   ? ` · ${p.entregas.map((e) => (e.cantidad ? `${e.material} ${e.cantidad} kg` : e.material)).join(', ')}`
                   : ''}
               </span>
-            ) : open === p.participacionId && p.tipo ? (
+            ) : data.predio.archivado ? (
+              <span className="pr-chip">Predio archivado</span>
+            ) : !p.tipo ? null : open === p.participacionId ? (
               <DeliveryForm
                 kind={p.tipo}
                 saving={save.isPending}

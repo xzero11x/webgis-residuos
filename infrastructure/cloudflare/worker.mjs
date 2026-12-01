@@ -1,7 +1,9 @@
 import { serveManagement } from './gestion/routes.mjs';
 import { privateAccess } from './gestion/private-access.mjs';
 import { previewMapPaths, servePreviewMap } from './preview-map.mjs';
-import { fieldSnapshot } from './gestion/field.mjs';
+import { fieldRegister, fieldSnapshot } from './gestion/field.mjs';
+import { serveQr } from './gestion/qr.mjs';
+import { serveSnapshot } from './snapshots.mjs';
 
 const tiles = '/api/bagua-master/teselas/bagua-master.pmtiles';
 const fonts = '/api/bagua-master/fuentes/';
@@ -72,16 +74,6 @@ async function serveRouteMap(database) {
   });
 }
 
-async function serveSnapshot(request, assets, fileName) {
-  const url = new URL(request.url);
-  url.pathname = `/ensayo/${fileName}.json`;
-  url.search = '';
-  const file = await assets.fetch(new Request(url, request));
-  return file.ok && file.headers.get('Content-Type')?.includes('application/json')
-    ? file
-    : apiError(404, 'NO_SNAPSHOT');
-}
-
 async function dispatch(request, env, actor) {
   const { pathname } = new URL(request.url);
   const data = env.PREVIEW_DATA ?? env.ASSETS;
@@ -94,9 +86,11 @@ async function dispatch(request, env, actor) {
       if (pathname === '/api/gestion/programaciones')
         return serveSnapshot(request, data, 'operacion/programaciones');
       if (pathname === '/api/gestion/campo') {
-        const servicio = new URL(request.url).searchParams.get('servicio');
+        const query = new URL(request.url).searchParams;
+        const servicio = query.get('servicio');
         if (servicio !== 'organicos' && servicio !== 'reciclables')
           return apiError(400, 'INVALID_SERVICE');
+        if (query.get('vista') === 'padron') return fieldRegister(env.GESTION_DB, servicio);
         return fieldSnapshot(
           await serveSnapshot(request, data, `campo-${servicio}`),
           env.GESTION_DB,
@@ -127,6 +121,13 @@ async function dispatch(request, env, actor) {
       return new Response(null, { status: 405, headers: { Allow: 'GET' } });
     }
     return serveRouteMap(env.MAP_DB);
+  }
+  if (actor && request.method === 'GET' && pathname.startsWith('/api/bagua-master/qr/')) {
+    const test =
+      env.BAGUA_DEPLOYMENT === 'test' &&
+      !!(await env.GESTION_DB.prepare("SELECT 1 FROM configuracion WHERE entorno='test'").first());
+    const qr = await serveQr(request, env, actor, test);
+    if (qr) return qr;
   }
   if (request.method === 'GET' && previewMapPaths.has(pathname)) {
     return servePreviewMap(pathname, request, data);

@@ -47,6 +47,8 @@ function setup(t) {
   sqlite.exec(sampleMigration);
   sqlite.exec(versionMigration);
   sqlite.exec(readFileSync(new URL('./migrations/0008_visita_web.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0009_qr_web.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0010_padron_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -73,7 +75,17 @@ function setup(t) {
         }
         return bind();
       },
-      batch: (statements) => Promise.all(statements.map((statement) => statement.all())),
+      batch: async (statements) => {
+        sqlite.exec('BEGIN');
+        try {
+          const results = await Promise.all(statements.map((statement) => statement.all()));
+          sqlite.exec('COMMIT');
+          return results;
+        } catch (error) {
+          sqlite.exec('ROLLBACK');
+          throw error;
+        }
+      },
     },
   };
   const run = (path, init) => worker.fetch(new Request(`${origin}${path}`, init), env);
@@ -147,6 +159,126 @@ test('el acceso privado protege activos y API y revoca las sesiones', async (t) 
   assert.equal((await send('/sesion', { token: admin })).status, 503);
 });
 
+test('el padrón valida, concilia, conserva una revisión y revierte sin borrar expedientes', async (t) => {
+  const { signin, send, sqlite } = setup(t);
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const service = 'a0b17048-153c-45a8-bfb6-ddfbca9cdbed';
+  sqlite
+    .prepare(
+      "INSERT INTO catalogo(id,tipo,codigo,nombre,responsable_id) VALUES(?,'servicio','SIM-ORGANICOS','Orgánicos','a')",
+    )
+    .run(service);
+  const data = {
+    servicio: 'organicos',
+    tipoGenerador: 'domiciliario',
+    archivo: 'Ensayo.csv',
+    sha256: '0'.repeat(64),
+    filas: [
+      {
+        fila: 2,
+        codigo: 'TST-A-01',
+        direccion: 'Jirón Ensayo 399',
+        representante: 'Persona Sintética Uno',
+        dni: '00000521',
+        habitantes: '4',
+      },
+    ],
+  };
+  const path = '/padron/importar';
+  const mutate = (url, body, who = token) => send(url, { method: 'POST', token: who, body });
+  const validate = async (rows) => {
+    const response = await mutate(`${path}/validar`, rows);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal((await mutate(`${path}/validar`, data, reader)).status, 403);
+  assert.equal((await send('/padron/importaciones', { token: reader })).status, 403);
+  const malformed = await validate({
+    ...data,
+    filas: [data.filas[0], { ...data.filas[0], fila: 3 }],
+  });
+  assert.equal(malformed.resumen.errores, 1);
+  assert.equal(
+    (
+      await mutate(`${path}/aplicar`, {
+        ...data,
+        filas: [data.filas[0], { ...data.filas[0], fila: 3 }],
+        revision: malformed.revision,
+      })
+    ).status,
+    422,
+  );
+  const preview = await validate(data);
+  assert.equal(preview.resumen.nuevos, 1);
+  assert.equal(preview.resumen.sinUbicar, 1);
+  assert.equal((await mutate(`${path}/aplicar`, data)).status, 409);
+  const saved = await mutate(`${path}/aplicar`, { ...data, revision: preview.revision });
+  assert.equal(saved.status, 201);
+  const original = await saved.json();
+  assert.equal(
+    (await (await mutate(`${path}/aplicar`, { ...data, revision: preview.revision })).json()).id,
+    original.id,
+  );
+  const source = sqlite
+    .prepare('SELECT * FROM participacion_web_actual WHERE codigo_padron=?')
+    .get('TST-A-01');
+  assert.ok(source);
+  assert.equal(
+    (await (await send(`/predios/${source.predio_id}`, { token })).json()).participaciones[0].id,
+    source.id,
+  );
+  assert.equal(
+    (await (await send(`/servicios/${service}/operacion?tipo=participaciones`, { token })).json())
+      .items[0].codigoPadron,
+    'TST-A-01',
+  );
+  const field = await (await send('/campo?servicio=organicos&vista=padron', { token })).json();
+  assert.ok(field.participantes.some((p) => p.participacionId === source.id));
+  const data2 = {
+    ...data,
+    sha256: '1'.repeat(64),
+    filas: data.filas.map((r) => ({ ...r, habitantes: '5' })),
+  };
+  const preview2 = await validate(data2);
+  assert.equal(preview2.resumen.actualizados, 1);
+  sqlite.prepare('UPDATE predio SET version=version+1 WHERE id=?').run(source.predio_id);
+  assert.equal(
+    (await mutate(`${path}/aplicar`, { ...data2, revision: preview2.revision })).status,
+    409,
+  );
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM padron_lote_web').get().total, 1);
+  const refreshed = await validate(data2);
+  const saved2 = await mutate(`${path}/aplicar`, { ...data2, revision: refreshed.revision });
+  assert.equal(saved2.status, 201);
+  const next = await saved2.json();
+  assert.equal(
+    sqlite
+      .prepare('SELECT habitantes FROM padron_membresia_vigente WHERE participacion_id=?')
+      .get(source.id).habitantes,
+    5,
+  );
+  const revert = (id) =>
+    mutate(`/padron/importaciones/${id}/revertir`, { motivo: 'Reversión de ensayo' });
+  assert.equal((await revert(original.id)).status, 409);
+  assert.equal((await revert(next.id)).status, 204);
+  assert.equal(
+    sqlite
+      .prepare('SELECT habitantes FROM padron_membresia_vigente WHERE participacion_id=?')
+      .get(source.id).habitantes,
+    4,
+  );
+  assert.equal((await revert(original.id)).status, 204);
+  assert.equal(
+    sqlite.prepare('SELECT id FROM participacion_web_actual WHERE id=?').get(source.id),
+    undefined,
+  );
+  assert.ok(sqlite.prepare('SELECT id FROM predio WHERE id=?').get(source.predio_id));
+  const history = await (await send('/padron/importaciones', { token })).json();
+  assert.equal(history.items.length, 2);
+  assert.ok(history.items.every((item) => item.revertidoEn));
+});
+
 test('Campo conserva una entrega al volver a consultar el expediente', async (t) => {
   const { sqlite, signin, send, run, env } = setup(t);
   const id = '7f107970-1764-5f58-861d-426e18eebae2';
@@ -210,6 +342,108 @@ test('Campo conserva una entrega al volver a consultar el expediente', async (t)
   };
   const field = await run('/api/gestion/campo?servicio=organicos', { headers: { Cookie: reader } });
   assert.equal((await field.json()).participantes[0].resultado, 'entrego');
+});
+
+test('el sticker vigente abre el predio privado, registra el origen y se puede reemplazar', async (t) => {
+  const { sqlite, signin, send, run, env } = setup(t);
+  const codebook = await import('../../../backend/src/shared/codigo-qr.ts');
+  const id = '7f107970-1764-5f58-861d-426e18eebae2';
+  const service = 'a0b17048-153c-45a8-bfb6-ddfbca9cdbed';
+  const participacionId = '3742eb32-0640-4bf1-91e7-51dd871248c3';
+  const fecha = '2026-05-02';
+  sqlite
+    .prepare(
+      "INSERT INTO catalogo(id,tipo,codigo,nombre,responsable_id) VALUES(?,'servicio','SIM-ORGANICOS','Orgánicos','a')",
+    )
+    .run(service);
+  sqlite
+    .prepare(
+      `INSERT INTO predio(id,codigo,direccion,estado_ubicacion,evidencia_ubicacion,busqueda,responsable_id)
+    VALUES(?,'BG-00001','Calle de ensayo','pendiente','','bg-00001','a')`,
+    )
+    .run(id);
+  sqlite.exec("INSERT INTO muestra_revision VALUES(1,'activa')");
+  sqlite.prepare("INSERT INTO muestra_predio VALUES(?,?,'activa')").run(
+    id,
+    JSON.stringify({
+      participaciones: [
+        {
+          id: participacionId,
+          servicio_id: service,
+          desde: '2026-01-01',
+          hasta: null,
+          nombre: 'Orgánicos',
+          codigo_padron: 'ORG-1',
+        },
+      ],
+    }),
+  );
+  env.ASSETS = {
+    fetch: () =>
+      Response.json({
+        fecha,
+        programas: [{ id: 'ruta' }],
+        participantes: [{ participacionId, predioId: id, programa: 'ruta', horaEstimada: '09:22' }],
+      }),
+  };
+  const token = await signin('admin@example.test');
+  const reader = await signin('lector@example.test');
+  const issue = (token) => send(`/predios/${id}/qr`, { method: 'POST', body: {}, token });
+  assert.equal((await issue(reader)).status, 403);
+  const issued = await issue(token);
+  assert.equal(issued.status, 201);
+  const { codigo } = await issued.json();
+  assert.ok(codebook.isValidCode(codigo));
+  assert.equal((await (await issue(token)).json()).codigo, codigo);
+  assert.equal((await send(`/qr/${codigo}?fecha=${fecha}`)).status, 401);
+  assert.equal(
+    (await run(`/bagua-master/q/${codigo}`)).headers.get('Location'),
+    `/ingresar?destino=%2Fbagua-master%2Fq%2F${codigo}`,
+  );
+  const scan = await (await send(`/qr/${codigo}?fecha=${fecha}`, { token })).json();
+  assert.equal(scan.predio.id, id);
+  assert.equal(scan.participaciones[0].horaEstimada, '09:22');
+  const publicData = await (
+    await run(`/api/bagua-master/qr/${codigo}`, { headers: { Cookie: reader } })
+  ).json();
+  assert.deepEqual(Object.keys(publicData), ['codigo', 'activo', 'sector', 'servicios']);
+  const write = {
+    clave: crypto.randomUUID(),
+    participacionId,
+    fecha,
+    resultado: 'no_entrego',
+    entregas: [],
+    origen: 'qr',
+    codigoQr: codigo,
+  };
+  assert.equal(
+    (
+      await send('/visitas', {
+        token,
+        method: 'POST',
+        body: { ...write, codigoQr: codebook.newCode() },
+      })
+    ).status,
+    409,
+  );
+  assert.equal((await send('/visitas', { token, method: 'POST', body: write })).status, 201);
+  assert.equal(
+    sqlite.prepare('SELECT origen FROM visita_web WHERE id=?').get(write.clave).origen,
+    'qr',
+  );
+  const replacement = await send(`/qr/${codigo}/revocar`, {
+    token,
+    method: 'POST',
+    body: { motivo: 'Etiqueta dañada' },
+  });
+  assert.equal(replacement.status, 200);
+  const { nuevo } = await replacement.json();
+  assert.notEqual(nuevo, codigo);
+  assert.equal((await send(`/qr/${codigo}`, { token })).status, 410);
+  const labels = await (await send('/qr/etiquetas?servicio=organicos', { token })).json();
+  assert.equal(labels.etiquetas[0].codigo, nuevo);
+  assert.equal(labels.sinCodigo, 0);
+  assert.equal((await send('/qr/lote', { token, method: 'POST', body: {} })).status, 201);
 });
 
 test('la muestra conecta expedientes, servicios y visitas sin exponer documentos', async (t) => {

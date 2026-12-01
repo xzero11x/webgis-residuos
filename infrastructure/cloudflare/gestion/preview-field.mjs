@@ -42,6 +42,7 @@ export async function stageField(directory, payload, today) {
       return [
         {
           predioId,
+          programa,
           participacionId,
           direccion: p.direccion,
           sector: p.sector,

@@ -1,5 +1,3 @@
-import { randomInt } from 'node:crypto';
-
 // Códigos de los stickers QR: 7 caracteres aleatorios en base32 de Crockford (sin I, L, O ni U,
 // que se confunden al leer o dictar) y 1 carácter de control. El control detecta un carácter
 // equivocado o dos adyacentes intercambiados al escribir el código a mano.
@@ -25,7 +23,7 @@ export function isValidCode(input: string) {
 
 export function newCode() {
   let body = '';
-  for (let i = 0; i < 7; i++) body += ALPHABET[randomInt(32)];
+  for (const byte of crypto.getRandomValues(new Uint8Array(7))) body += ALPHABET[byte % 32];
   return body + checkChar(body);
 }
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management } from '@/features/gestion/api';
 import { readSpreadsheet, sha256, type Hoja } from '@/lib/hoja-calculo';
 import './padron.css';
@@ -14,7 +15,8 @@ import './padron.css';
 type Kind = 'organicos' | 'reciclables';
 type Generator = 'domiciliario' | 'no_domiciliario';
 const FIELDS = [
-  { id: 'codigo', label: 'Código de padrón', pattern: /c[oó]d/i, required: false },
+  { id: 'codigo', label: 'Código de padrón', pattern: /c[oó]d(?!.*predio)/i, required: false },
+  { id: 'codigoPredio', label: 'Código de predio', pattern: /c[oó]d.*predio/i, required: false },
   { id: 'direccion', label: 'Dirección', pattern: /direcci|domicilio/i, required: true },
   {
     id: 'representante',
@@ -49,6 +51,7 @@ interface Check {
   ubicacion: { base: 'predio' | 'calle' } | null;
 }
 interface Validation {
+  revision?: string;
   filas: Check[];
   resumen: {
     filas: number;
@@ -188,6 +191,7 @@ export function ImportarPadron() {
           archivo: file!.name,
           sha256: file!.hash,
           filas: rows,
+          ...(result?.revision ? { revision: result.revision } : {}),
         },
       ),
     onSuccess: (data) => {
@@ -224,8 +228,9 @@ export function ImportarPadron() {
         <div>
           <h2>Cargar el padrón desde Excel</h2>
           <p>
-            Sube el archivo de la Gerencia tal como esté (.xlsx o .csv). Se reconocen las columnas,
-            se valida cada fila y puedes corregir aquí mismo. Nada se guarda hasta que confirmes.
+            {usesCloudflareSession
+              ? 'Carga un Excel o CSV con datos sintéticos de ensayo. Asigna las columnas, revisa las coincidencias y confirma la carga.'
+              : 'Sube el archivo de la Gerencia (.xlsx o .csv). Asigna las columnas, corrige las filas con errores y confirma la carga.'}
           </p>
         </div>
       </div>
@@ -234,15 +239,30 @@ export function ImportarPadron() {
         <p className="pr-notice is-info" role="status">
           <CheckCircle2 size={15} aria-hidden="true" /> Padrón cargado:{' '}
           {String(done.resumen.nuevos)} inscripciones nuevas y {String(done.resumen.actualizados)}{' '}
-          actualizadas. Ya aparecen en el <Link to="/bagua-master/resultados">padrón</Link> y en el
-          recorrido de campo.
+          actualizadas.{' '}
+          {usesCloudflareSession ? (
+            <Link to="/bagua-master/servicios">Consultar las inscripciones en Servicios</Link>
+          ) : (
+            <>
+              Ya aparecen en el <Link to="/bagua-master/resultados">padrón</Link> y en el recorrido
+              de campo.
+            </>
+          )}
         </p>
       )}
 
       <div className="pd-paso">
         <div className="pr-segmented" role="group" aria-label="Programa">
           {(['reciclables', 'organicos'] as Kind[]).map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => {
+                setKind(k);
+                setResult(null);
+              }}
+            >
               {k === 'organicos' ? 'Orgánicos' : 'Reciclables'}
             </button>
           ))}
@@ -362,7 +382,9 @@ export function ImportarPadron() {
           <h3 id="pd-resultado-t">Revisión fila por fila</h3>
           {result.yaImportado && !result.yaImportado.revertidoEn && (
             <p className="pr-notice">
-              Este mismo archivo ya se cargó antes. Si lo confirmas, se actualizará lo existente.
+              {usesCloudflareSession
+                ? 'Este archivo ya tiene una carga vigente.'
+                : 'Este mismo archivo ya se cargó antes. Si lo confirmas, se actualizará lo existente.'}
             </p>
           )}
           <div className="pd-resumen">
@@ -460,7 +482,7 @@ export function ImportarPadron() {
             <Button variant="ghost" onClick={() => setResult(null)}>
               Volver a las columnas
             </Button>
-            {result.resumen.errores > 0 && (
+            {(result.resumen.errores > 0 || apply.isError) && (
               <Button
                 variant="outline"
                 disabled={validate.isPending}

@@ -18,7 +18,7 @@ WITH predios AS MATERIALIZED (
   FROM gestion.asignacion a JOIN predios p ON p.id=a.predio_id JOIN servicios s ON s.id=a.servicio_id
   WHERE a.evidencia LIKE 'Simulación realista Bagua v1 · datos sintéticos para demostración; no es información municipal. Ruta %'
 ), participaciones AS MATERIALIZED (
-  SELECT a.predio_id,a.id,a.servicio_id,a.desde,a.hasta,s.nombre
+  SELECT a.predio_id,a.id,a.servicio_id,a.desde,a.hasta,a.codigo_padron,s.nombre
   FROM gestion.participacion a JOIN predios p ON p.id=a.predio_id JOIN servicios s ON s.id=a.servicio_id
   WHERE a.evidencia='Simulación realista Bagua v1 · datos sintéticos para demostración; no es información municipal.'
 ), entregas AS MATERIALIZED (

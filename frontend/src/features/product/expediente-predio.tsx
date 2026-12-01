@@ -518,14 +518,12 @@ function Dossier({ id, user }: { id: string; user: User }) {
           </div>
 
           <aside className="pr-dossier-aside" aria-label="Contexto del expediente">
-            {!usesCloudflareSession && (
-              <QrPredio
-                predioId={p.id}
-                direccion={p.direccion}
-                sector={p.sector ?? null}
-                editable={editable}
-              />
-            )}
+            <QrPredio
+              predioId={p.id}
+              direccion={p.direccion}
+              sector={p.sector ?? null}
+              editable={editable}
+            />
             <section className="pr-card" aria-labelledby="h-cadena" hidden={usesCloudflareSession}>
               <div className="pr-section-head" style={{ padding: '16px 20px 0', margin: 0 }}>
                 <h2 id="h-cadena">Cadena de información</h2>

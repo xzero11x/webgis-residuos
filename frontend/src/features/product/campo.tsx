@@ -92,14 +92,24 @@ type MuestraCampo = Omit<Route, 'participantes'> & {
 
 function CampoMuestra({ user }: { user: User }) {
   const [kind, setKind] = useState<Kind>('organicos');
+  const [showRegister, setShowRegister] = useState(false);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [params, setParams] = useSearchParams();
   const client = useQueryClient();
   const writable = user.rol !== 'consulta';
+  const qrCode = params.get('qr');
+  const via = params.get('via') === 'codigo' ? 'codigo' : 'qr';
   const query = useQuery({
-    queryKey: ['gestion', 'campo-muestra', kind],
+    queryKey: ['gestion', 'campo-muestra', kind, showRegister],
     queryFn: ({ signal }) =>
-      management<MuestraCampo>(`/campo?servicio=${kind}`, 'GET', undefined, signal),
+      management<MuestraCampo>(
+        `/campo?servicio=${kind}${showRegister ? '&vista=padron' : ''}`,
+        'GET',
+        undefined,
+        signal,
+      ),
   });
   const people = query.data?.participantes ?? [];
   const save = useMutation({
@@ -140,9 +150,47 @@ function CampoMuestra({ user }: { user: User }) {
               </button>
             ))}
           </div>
+          <div className="pr-segmented" role="group" aria-label="Vista de Campo">
+            <button
+              type="button"
+              aria-pressed={!showRegister}
+              onClick={() => {
+                setShowRegister(false);
+                setOpen(null);
+              }}
+            >
+              Último recorrido
+            </button>
+            <button
+              type="button"
+              aria-pressed={showRegister}
+              onClick={() => {
+                setShowRegister(true);
+                setOpen(null);
+              }}
+            >
+              Padrón activo
+            </button>
+          </div>
+          <div className="cp-qr">
+            {writable && (
+              <button
+                type="button"
+                className="cp-escanear"
+                onClick={() => setScanning(true)}
+                data-testid="cp-escanear"
+              >
+                <ScanLine size={18} aria-hidden="true" /> Escanear sticker QR
+              </button>
+            )}
+            <Link to="/bagua-master/campo/etiquetas" className="cp-stickers">
+              <QrIcon size={15} aria-hidden="true" /> Stickers
+            </Link>
+          </div>
           {query.data && (
             <p>
-              {showDay(query.data.fecha)} · {people.length} predios en el recorrido
+              {showDay(query.data.fecha)} · {people.length}{' '}
+              {showRegister ? 'inscripciones vigentes' : 'predios en el recorrido'}
             </p>
           )}
           {query.data?.programas.map((p) => (
@@ -151,6 +199,36 @@ function CampoMuestra({ user }: { user: User }) {
             </p>
           ))}
         </header>
+        {writable && scanning && (
+          <QrScanner
+            onClose={() => setScanning(false)}
+            onCode={(code, source) => {
+              setScanning(false);
+              setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.set('qr', code);
+                next.set('via', source);
+                return next;
+              });
+            }}
+          />
+        )}
+        {writable && qrCode && (
+          <QrVisit
+            code={qrCode}
+            date={query.data?.fecha ?? limaToday()}
+            via={via}
+            onClose={() =>
+              setParams((previous) => {
+                const next = new URLSearchParams(previous);
+                next.delete('qr');
+                next.delete('via');
+                return next;
+              })
+            }
+            onSaved={() => void client.invalidateQueries({ queryKey: ['gestion'] })}
+          />
+        )}
         {query.isPending && <p role="status">Cargando el recorrido…</p>}
         {query.isError && <p role="alert">No se pudo cargar el recorrido.</p>}
         {save.isError && (

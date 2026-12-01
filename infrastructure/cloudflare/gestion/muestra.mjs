@@ -11,16 +11,30 @@ const filter = z
   })
   .strict();
 
-export async function predioActivity(database, id) {
-  const record = await database
-    .prepare(`SELECT datos FROM muestra_predio m WHERE predio_id=? AND ${current}`)
+async function memberships(database, id) {
+  const { results } = await database
+    .prepare(
+      `SELECT a.id,a.servicio_id,a.desde,a.hasta,c.nombre,c.codigo AS servicioCodigo,
+    CASE WHEN a.representante_id IS NULL THEN 'Muestra de Bagua' ELSE 'Padrón cargado en la presentación' END AS evidencia,
+    f.habitantes,f.establecimiento
+    FROM participacion_web_actual a JOIN catalogo c ON c.id=a.servicio_id
+    LEFT JOIN padron_membresia_vigente f ON f.participacion_id=a.id
+    WHERE a.predio_id=? ORDER BY a.desde DESC,a.id`,
+    )
     .bind(id)
-    .first();
-  const {
-    asignaciones = [],
-    participaciones = [],
-    entregas = [],
-  } = JSON.parse(record?.datos ?? '{}');
+    .all();
+  return results;
+}
+
+export async function predioActivity(database, id) {
+  const [record, participaciones] = await Promise.all([
+    database
+      .prepare(`SELECT datos FROM muestra_predio m WHERE predio_id=? AND ${current}`)
+      .bind(id)
+      .first(),
+    memberships(database, id),
+  ]);
+  const { asignaciones = [], entregas = [] } = JSON.parse(record?.datos ?? '{}');
   return { asignaciones, participaciones, entregas };
 }
 
@@ -36,12 +50,9 @@ export async function predioOperation(database, id) {
     .bind(id)
     .first();
   if (!row) return failure(404, 'NOT_FOUND', 'Predio no encontrado.');
-  const { participaciones = [], visitas = [], entregas = [] } = JSON.parse(row.datos ?? '{}');
+  const participaciones = await memberships(database, id);
+  const { visitas = [], entregas = [] } = JSON.parse(row.datos ?? '{}');
   if (!participaciones.length) return json({ horarios: [], participaciones: [] });
-  const { results } = await database
-    .prepare("SELECT id,codigo FROM catalogo WHERE tipo='servicio'")
-    .all();
-  const codes = new Map(results.map(({ id, codigo }) => [id, codigo]));
   const field = await fieldHistory(database, id);
   const kilograms = new Map();
   for (const e of entregas) {
@@ -65,11 +76,11 @@ export async function predioOperation(database, id) {
       return {
         id: p.id,
         servicio: p.nombre,
-        servicioCodigo: codes.get(p.servicio_id) ?? '',
+        servicioCodigo: p.servicioCodigo,
         desde: p.desde,
         hasta: p.hasta,
-        habitantes: null,
-        establecimiento: null,
+        habitantes: p.habitantes,
+        establecimiento: p.establecimiento,
         visitas: visits.length,
         entregas: visits.filter((v) => v.resultado === 'entrego').length,
         ultimaVisita: visits[0]?.fecha ?? null,
@@ -95,18 +106,30 @@ export async function serviceActivity(database, url, id) {
     .bind(id)
     .first();
   if (!service) return failure(404, 'NOT_FOUND', 'Servicio no encontrado.');
-  const { results } = await database
-    .prepare(
-      `
+  const source =
+    tipo === 'participaciones'
+      ? database
+          .prepare(
+            `
+    SELECT json_object('id',a.id,'desde',a.desde,'hasta',a.hasta,'codigoPadron',a.codigo_padron) AS detalle,
+      p.id AS predio_id,p.codigo,p.direccion,p.archivado
+    FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
+    WHERE a.servicio_id=? ORDER BY a.desde DESC,a.id LIMIT ? OFFSET ?
+  `,
+          )
+          .bind(id, pageSize + 1, (page - 1) * pageSize)
+      : database
+          .prepare(
+            `
     SELECT e.value AS detalle, p.id AS predio_id, p.codigo, p.direccion, p.archivado
     FROM muestra_predio m JOIN predio p ON p.id=m.predio_id, json_each(m.datos, ?) e
     WHERE ${current} AND json_extract(e.value,'$.servicio_id')=?
     ORDER BY coalesce(json_extract(e.value,'$.fecha'),json_extract(e.value,'$.desde')) DESC,
              json_extract(e.value,'$.id') LIMIT ? OFFSET ?
   `,
-    )
-    .bind(`$.${tipo}`, id, pageSize + 1, (page - 1) * pageSize)
-    .all();
+          )
+          .bind(`$.${tipo}`, id, pageSize + 1, (page - 1) * pageSize);
+  const { results } = await source.all();
   return json({
     servicio: { ...service, activo: Boolean(service.activo), sintetico: true },
     tipo,

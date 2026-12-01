@@ -1,6 +1,8 @@
 import { failure, readBody } from './http.mjs';
 
 const loginPath = '/ingresar';
+const stickerPath = /^\/bagua-master\/q\/[a-zA-Z0-9-]{8,9}$/;
+const stickerReturn = (path) => (stickerPath.test(path ?? '') ? path : '');
 const cookieName = '__Host-bagua';
 const hex = /^[a-f0-9]{64}$/;
 const shortCode = /^[a-hj-np-z2-9]{12}$/;
@@ -24,7 +26,7 @@ function readCookie(request) {
   return hex.test(session ?? '') ? session : null;
 }
 
-function loginPage(message, status = 200) {
+function loginPage(message, status = 200, destination = '') {
   return new Response(
     `<!doctype html><html lang="es"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso · BAGUA MASTER</title>
@@ -39,6 +41,7 @@ input{border:1px solid #a6b7ca}button{margin-top:1.25rem;background:#174a81;colo
 <main><h1>BAGUA MASTER</h1><p>Ingresa con tu usuario y tu código de acceso.</p>
 ${message ? `<p role="alert">${message}</p>` : ''}
 <form method="post" action="/ingresar">
+${destination ? `<input type="hidden" name="destino" value="${destination}">` : ''}
 <label for="usuario">Usuario</label><input id="usuario" name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254">
 <label for="clave">Código de acceso</label><input id="clave" name="clave" type="password" required autocomplete="current-password" maxlength="64">
 <button type="submit">Ingresar</button></form></main></html>`,
@@ -71,10 +74,11 @@ async function login(request, database, origin, limiter) {
   const body = await readBody(request, 2048);
   if (body === null) return loginPage('Revisa los datos de acceso.', 400);
   const input = new URLSearchParams(body);
+  const destination = stickerReturn(input.get('destino'));
   const user = (input.get('usuario') ?? input.get('correo'))?.trim().toLowerCase();
   const pass = input.get('clave')?.trim().toLowerCase();
   const compact = pass?.replace(/[-\s]/g, '');
-  const invalid = () => loginPage('Usuario o código de acceso incorrectos.', 401);
+  const invalid = () => loginPage('Usuario o código de acceso incorrectos.', 401, destination);
   const numeric = numericCode.test(compact ?? '');
   if (
     !user ||
@@ -86,7 +90,11 @@ async function login(request, database, origin, limiter) {
   if (numeric && limiter) {
     const key = request.headers.get('CF-Connecting-IP') ?? 'sin-ip';
     if (!(await limiter.limit({ key })).success)
-      return loginPage('Demasiados intentos. Espera un minuto y vuelve a probar.', 429);
+      return loginPage(
+        'Demasiados intentos. Espera un minuto y vuelve a probar.',
+        429,
+        destination,
+      );
     allowNumeric = true;
   }
 
@@ -108,13 +116,16 @@ async function login(request, database, origin, limiter) {
     database.prepare('DELETE FROM sesion_privada WHERE vence <= unixepoch() AND changes() > 0'),
   ]);
   if (!insert.results.length) return invalid();
-  return redirect('/bagua-master', sessionCookie(session, maxAge));
+  return redirect(destination || '/bagua-master', sessionCookie(session, maxAge));
 }
 
 export async function privateAccess(request, database, limiter) {
   const url = new URL(request.url);
   if (url.pathname === loginPath) {
-    if (request.method === 'GET') return { response: loginPage() };
+    if (request.method === 'GET')
+      return {
+        response: loginPage(undefined, 200, stickerReturn(url.searchParams.get('destino'))),
+      };
     if (request.method === 'POST')
       return { response: await login(request, database, url.origin, limiter) };
     return { response: new Response(null, { status: 405, headers: { Allow: 'GET, POST' } }) };
@@ -135,7 +146,12 @@ export async function privateAccess(request, database, limiter) {
   if (!actor) {
     if (url.pathname === '/api' || url.pathname.startsWith('/api/'))
       return { response: failure(401, 'UNAUTHENTICATED', 'Ingresa con tu cuenta autorizada.') };
-    return { response: redirect(loginPath) };
+    const destination = stickerReturn(url.pathname);
+    return {
+      response: redirect(
+        destination ? `${loginPath}?${new URLSearchParams({ destino: destination })}` : loginPath,
+      ),
+    };
   }
   if (url.pathname === '/api/gestion/salir' && request.method === 'POST') {
     if (

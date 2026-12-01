@@ -139,6 +139,24 @@ aceptación municipal. Los registros administrativos de prueba son sintéticos.
 - [ ] El flujo de GitHub Actions para `main` requiere credenciales del despliegue en
       el repositorio y comprobar un push que publique en Cloudflare.
 
+## QR y padrón en Cloudflare · 01/12/2026
+
+- [x] Stickers por predio, lotes, reemplazo con historial, pantalla privada de consulta y
+      registro de visita por cámara o código. Migración `0009`. En Chromium móvil se
+      decodificó un QR con cámara simulada, se registró una entrega en BG-02037 y se
+      verificó la persistencia. En escritorio se comprobó la opción de impresión.
+- [x] Carga de prueba de Excel/CSV con selección de columnas, revisión, clave de padrón,
+      conflictos por código y dirección, confirmación con revisión, historial y reversión.
+      Migración `0010`. Se validaron las 42 filas del Excel de ejemplo y se bloquearon sus
+      tres filas erróneas. Un CSV sintético se confirmó en escritorio y se consultó desde
+      Campo móvil y el expediente. La reversión preservó el expediente y el historial.
+      El perfil de consulta recibió HTTP 403 en el historial de cargas.
+- [x] Paquete publicado y verificado en el Worker privado `34c37772-55ba-4e66-9a3f-c20dd92af852`.
+      Pasaron diez pruebas del Worker, 187 pruebas del proyecto, tipos y lint.
+- [ ] La lectura de QR se verificó con una cámara simulada. Quedan pendientes las
+      funciones restantes del servidor, entre ellas altas desde el mapa, operación del
+      vehículo, pesaje, avisos, revisión espacial, importación general y cierre mensual.
+
 ## Producto completo con simulación realista · 27/11/2026
 
 Por indicación del gerente, el producto se termina sin esperar la información oficial; lo real se

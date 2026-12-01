@@ -323,7 +323,7 @@ function Administration({ user }: { user: User }) {
   const open = !!useEnvironment(true).data?.accesoLibre;
   const views = adminViews.filter((view) =>
     usesCloudflareSession
-      ? admin && (view.id === 'catalogos' || view.id === 'auditoria')
+      ? admin && (view.id === 'catalogos' || view.id === 'auditoria' || view.id === 'padron')
       : (admin || !view.admin) && !(open && view.id === 'password'),
   );
   const current = views.find((view) => view.id === params.get('vista')) ?? views[0];
@@ -333,7 +333,7 @@ function Administration({ user }: { user: User }) {
       title="Administración del sistema"
       lead={
         usesCloudflareSession
-          ? 'Configura los catálogos de la presentación y consulta la auditoría de cambios.'
+          ? 'Configura los catálogos, carga el padrón de ensayo y consulta la auditoría.'
           : 'Cuentas, catálogos, importaciones, auditoría y acceso. Solo administración modifica estos registros.'
       }
     >

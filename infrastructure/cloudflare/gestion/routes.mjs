@@ -3,6 +3,8 @@ import { searchPredios, servePredios } from './predios.mjs';
 import { predioOperation, resultVisits, serviceActivity } from './muestra.mjs';
 import { readAudit } from './audit.mjs';
 import { addFieldVisit } from './field.mjs';
+import { serveQr } from './qr.mjs';
+import { servePadron } from './padron.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -110,6 +112,9 @@ export async function serveManagement(request, env, actor) {
     return test ? readAudit(database, url, actor) : fixtureBlocked();
   if (request.method === 'POST' && path === '/visitas')
     return test ? addFieldVisit(request, database, actor) : fixtureBlocked();
+  if (path.startsWith('/padron/')) return servePadron(request, database, actor, path, test);
+  const qr = await serveQr(request, env, actor, test);
+  if (qr) return qr;
   const operation = /^\/predios\/([^/]+)\/operacion$/.exec(path);
   if (readOnly && operation)
     return test ? predioOperation(database, operation[1]) : fixtureBlocked();

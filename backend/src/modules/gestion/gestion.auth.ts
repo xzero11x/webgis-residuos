@@ -41,8 +41,10 @@ export function createAuth(pool: Pool, options: { open?: boolean } = {}) {
     const token = sessionCookie(req);
     const result = token
       ? await pool.query(
-          `SELECT u.id,u.nombre,u.usuario,u.rol FROM gestion.sesion s
-      JOIN gestion.usuario u ON u.id=s.usuario_id WHERE s.token_hash=$1 AND s.expira_en>now() AND u.activo`,
+          `SELECT u.id,u.nombre,u.usuario,u.rol,u.campo_programacion_id,
+             g.servicio AS campo_servicio FROM gestion.sesion s
+      JOIN gestion.usuario u ON u.id=s.usuario_id
+      LEFT JOIN bagua_master.ruta_programacion g ON g.id=u.campo_programacion_id AND g.vigente WHERE s.token_hash=$1 AND s.expira_en>now() AND u.activo`,
           [tokenHash(token)],
         )
       : null;
@@ -88,9 +90,12 @@ export function createAuth(pool: Pool, options: { open?: boolean } = {}) {
       throw new AppError(429, 'LOGIN_LIMIT', 'Intenta más tarde.');
     entry.count++;
     attempts.set(key, entry);
-    const result = await pool.query('SELECT * FROM gestion.usuario WHERE usuario=$1 AND activo', [
-      username.toLowerCase(),
-    ]);
+    const result = await pool.query(
+      `SELECT u.*,g.servicio AS campo_servicio FROM gestion.usuario u
+      LEFT JOIN bagua_master.ruta_programacion g ON g.id=u.campo_programacion_id AND g.vigente
+      WHERE u.usuario=$1 AND u.activo`,
+      [username.toLowerCase()],
+    );
     const user = result.rows[0];
     const dummy = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
     const valid = await passwordMatches(password, user?.password_hash ?? dummy);
@@ -104,7 +109,14 @@ export function createAuth(pool: Pool, options: { open?: boolean } = {}) {
       [tokenHash(token), user.id],
     );
     setSessionCookie(req, res, token, 8 * 3600_000);
-    return { id: user.id, nombre: user.nombre, usuario: user.usuario, rol: user.rol } as User;
+    return {
+      id: user.id,
+      nombre: user.nombre,
+      usuario: user.usuario,
+      rol: user.rol,
+      campo_programacion_id: user.campo_programacion_id,
+      campo_servicio: user.campo_servicio,
+    } as User;
   }
   return { authorize, write, privateData, login };
 }

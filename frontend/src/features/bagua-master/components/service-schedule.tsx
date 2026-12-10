@@ -1,12 +1,8 @@
 import type { ServiceAtPoint, ServiceNotice } from '../types';
-import { SERVICE_COLOR, SERVICE_LABEL, formatDays, nextPass } from './service-format';
+import { SERVICE_COLOR, SERVICE_LABEL, formatDays } from './service-format';
 import './service-schedule.css';
 
-// Horario de recolección en un punto: qué servicio pasa, qué días y a qué hora. Cuando hay
-// recorridos registrados por el chofer, la hora es la habitual (la real), no solo la programada.
-// Encima van los avisos vigentes o próximos (suspensiones, cambios de horario). Lo usan la ficha
-// del mapa, el expediente del predio y la página del sticker QR.
-
+// Modalidad, días y turno de recolección por punto, con avisos temporales aplicables.
 const NOTICE_LABEL: Record<ServiceNotice['tipo'], string> = {
   suspension: 'Sin servicio',
   cambio_horario: 'Cambio de horario',
@@ -61,7 +57,6 @@ export function ServiceSchedule({
       )}
       <ul className={`bm-horario ${compact ? 'is-compact' : ''}`} data-testid="bm-horario">
         {services.map((s) => {
-          const next = nextPass(s.dias, s.horaFin);
           return (
             <li key={s.id}>
               <span
@@ -75,29 +70,10 @@ export function ServiceSchedule({
                   <span className="bm-horario-ruta">{s.rutaNombre.split(' · ')[0]}</span>
                 </strong>
                 <span>
-                  {formatDays(s.dias)} ·{' '}
-                  {s.horaHabitual ? (
-                    <>
-                      pasa habitualmente a las <b>{s.horaHabitual}</b>
-                    </>
-                  ) : s.horaEstimada ? (
-                    <>
-                      pasa aprox. <b>{s.horaEstimada}</b>
-                    </>
-                  ) : (
-                    `${s.horaInicio}–${s.horaFin}`
-                  )}
+                  {formatDays(s.dias)} · {s.horaInicio}–{s.horaFin}
                 </span>
                 {!compact && (
-                  <span className="bm-horario-nota">
-                    Ventana {s.horaInicio}–{s.horaFin}
-                    {next ? ` · próxima ${next}` : ''}
-                    {s.horaHabitual && s.recorridos
-                      ? ` · según los últimos ${s.recorridos} recorridos (programado ${s.horaEstimada})`
-                      : s.base === 'plano'
-                        ? ' · hora tomada del plano de rutas'
-                        : ''}
-                  </span>
+                  <span className="bm-horario-nota">Turno programado de recolección</span>
                 )}
               </div>
             </li>

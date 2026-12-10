@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { pool } from './pool.js';
 import { passwordHash } from '../modules/gestion/gestion.auth.js';
-import { roleSchema } from '../modules/gestion/gestion.schema.js';
+import { passwordSchema, roleSchema, usernameSchema } from '../modules/gestion/gestion.schema.js';
 import { env } from '../config/env.js';
 import { assertFixtureTarget } from './fixture-target.js';
 
@@ -12,10 +12,10 @@ try {
   for await (const chunk of process.stdin) input += chunk;
   const data = z
     .object({
-      usuario: z.string().regex(/^[a-z0-9_-]{3,50}$/),
+      usuario: usernameSchema,
       nombre: z.string().trim().min(2).max(120),
       rol: roleSchema,
-      password: z.string().min(16).max(200),
+      password: passwordSchema,
     })
     .strict()
     .parse(JSON.parse(input));

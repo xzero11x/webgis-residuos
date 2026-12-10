@@ -11,7 +11,7 @@ import './operacion.css';
 import './supervisor.css';
 
 // Espacio de Operación: lo que el supervisor y el técnico miran cada día. El tablero del día, el
-// cumplimiento de cada ruta, el pesaje en la oficina, los avisos al vecino y la programación.
+// cumplimiento de cada ruta, el pesaje en la oficina, los avisos del servicio y la programación.
 
 const VIEWS = [
   { id: 'hoy', label: 'Hoy' },
@@ -40,7 +40,7 @@ function Operacion({ user }: { user: User }) {
             <p>
               {usesCloudflareSession
                 ? 'Consulta el mapa, el avance y la programación de las rutas de demostración.'
-                : 'Qué rutas salieron, cuáles van atrasadas, qué falta pesar y qué se avisó al vecino. Todo sale de lo que registran el chofer desde su celular y la oficina.'}
+                : 'Qué rutas salieron, cuáles van atrasadas, qué falta pesar y qué avisos están vigentes. Todo sale de lo que registran el chofer desde su celular y la oficina.'}
             </p>
           </div>
         </header>

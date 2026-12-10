@@ -185,7 +185,7 @@ export function createBaguaMasterRepository(pool: Pool) {
                 to_char(g.hora_inicio,'HH24:MI') AS "horaInicio",to_char(g.hora_fin,'HH24:MI') AS "horaFin",
                 g.turno,g.sectores,g.vehiculo,g.operador,g.nota,g.sintetico,
                 (SELECT count(*)::int FROM bagua_master.ruta_hora_paso h WHERE h.ruta_codigo=g.ruta_codigo) AS "tiemposPlano"
-         FROM bagua_master.ruta_programacion g JOIN bagua_master.ruta r ON r.codigo=g.ruta_codigo
+         FROM bagua_master.programacion_en((now() AT TIME ZONE 'America/Lima')::date) g JOIN bagua_master.ruta r ON r.codigo=g.ruta_codigo
          WHERE g.vigente ORDER BY r.orden,g.servicio`,
       );
       return { programaciones: result.rows };
@@ -206,8 +206,8 @@ export function createBaguaMasterRepository(pool: Pool) {
       // más cercano durante las últimas semanas (solo con al menos 3 recorridos registrados).
       const result = await pool.query(
         `WITH pt AS (SELECT ST_SetSRID(ST_MakePoint($1,$2),4326) AS g)
-         SELECT x.programacion_id AS id,x.ruta_codigo AS ruta,x.ruta_nombre AS "rutaNombre",x.color,x.servicio,x.nombre,x.dias,
-                to_char(x.hora_inicio,'HH24:MI') AS "horaInicio",to_char(x.hora_fin,'HH24:MI') AS "horaFin",x.turno,
+         SELECT x.programacion_id AS id,x.ruta_codigo AS ruta,x.ruta_nombre AS "rutaNombre",x.color,x.servicio,x.nombre,g.dias,
+                to_char(g.hora_inicio,'HH24:MI') AS "horaInicio",to_char(g.hora_fin,'HH24:MI') AS "horaFin",g.turno,
                 x.operador,x.vehiculo,x.distancia_m::float8 AS "distanciaM",
                 to_char(x.hora_estimada,'HH24:MI') AS "horaEstimada",x.base,
                 CASE WHEN a.recorridos >= 3 THEN to_char(('2000-01-01'::timestamp + make_interval(secs =>
@@ -220,6 +220,7 @@ export function createBaguaMasterRepository(pool: Pool) {
                     AND v.desde <= (now() AT TIME ZONE 'America/Lima')::date + 14
                     AND (cardinality(v.programaciones)=0 OR x.programacion_id=ANY(v.programaciones))) AS avisos
          FROM pt CROSS JOIN LATERAL bagua_master.recoleccion_en_punto(pt.g) x
+         JOIN bagua_master.programacion_en((now() AT TIME ZONE 'America/Lima')::date) g ON g.id=x.programacion_id
          LEFT JOIN LATERAL bagua_master.atraso_habitual(x.programacion_id, pt.g) a ON true
          ORDER BY x.servicio,x.hora_estimada`,
         [lon, lat],

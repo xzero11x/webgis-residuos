@@ -16,11 +16,13 @@ const MATERIALS: Record<Kind, string[]> = {
 
 export function DeliveryForm({
   kind,
+  weigh = true,
   saving,
   onSave,
   onCancel,
 }: {
   kind: Kind;
+  weigh?: boolean;
   saving: boolean;
   onSave: (entregas: { material: string; cantidad: number | null }[]) => void;
   onCancel: () => void;
@@ -30,7 +32,7 @@ export function DeliveryForm({
   );
   const entries = Object.entries(picked);
   const valid =
-    entries.length > 0 &&
+    (!weigh || entries.length > 0) &&
     entries.every(([, value]) => value === '' || Number(value.replace(',', '.')) > 0);
   return (
     <form
@@ -66,20 +68,21 @@ export function DeliveryForm({
           ))}
         </div>
       )}
-      {entries.map(([material, value]) => (
-        <label key={material} className="cp-kg">
-          <span>{material}</span>
-          <input
-            inputMode="decimal"
-            placeholder="kg (opcional)"
-            aria-label={`Kilos de ${material}`}
-            value={value}
-            onChange={(event) =>
-              setPicked((current) => ({ ...current, [material]: event.target.value }))
-            }
-          />
-        </label>
-      ))}
+      {weigh &&
+        entries.map(([material, value]) => (
+          <label key={material} className="cp-kg">
+            <span>{material}</span>
+            <input
+              inputMode="decimal"
+              placeholder="kg (opcional)"
+              aria-label={`Kilos de ${material}`}
+              value={value}
+              onChange={(event) =>
+                setPicked((current) => ({ ...current, [material]: event.target.value }))
+              }
+            />
+          </label>
+        ))}
       <div className="cp-acciones">
         <button type="submit" className="is-ok" disabled={!valid || saving}>
           {saving ? 'Guardando…' : 'Guardar entrega'}

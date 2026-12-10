@@ -4,7 +4,7 @@ import { MapPinned } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { usesCloudflareSession } from '@/config/env';
-import { management, type User } from '@/features/gestion/api';
+import { management, ROLE_LABEL, type User } from '@/features/gestion/api';
 import { useSession } from './use-session';
 
 export function LoginCard({ onDone }: { onDone?: () => void }) {
@@ -35,10 +35,7 @@ export function LoginCard({ onDone }: { onDone?: () => void }) {
         <MapPinned size={16} />
       </div>
       <h1 id="login-title">Ingresa a WEBGIS BAGUA</h1>
-      <p>
-        El mapa es público. Con tu cuenta consultas expedientes, servicios y actividades según tu
-        perfil.
-      </p>
+      <p>Acceso para el personal autorizado de la Gerencia de Gestión Ambiental.</p>
       <form onSubmit={submit}>
         <label>
           Usuario
@@ -47,6 +44,8 @@ export function LoginCard({ onDone }: { onDone?: () => void }) {
             name="usuario"
             autoComplete="username"
             required
+            minLength={4}
+            pattern="[^\s]+"
             autoCapitalize="none"
             spellCheck={false}
           />
@@ -59,6 +58,7 @@ export function LoginCard({ onDone }: { onDone?: () => void }) {
             type="password"
             autoComplete="current-password"
             required
+            minLength={6}
           />
         </label>
         {error && (
@@ -123,7 +123,7 @@ export function SessionGate({
       <div className="pr-container">
         <div className="pr-card pr-empty">
           <strong>Este espacio requiere otro perfil</strong>
-          Tu cuenta ({session.data.rol}) no tiene acceso. Consulta con administración.
+          Tu cuenta de {ROLE_LABEL[session.data.rol]} requiere autorización para acceder aquí.
         </div>
       </div>
     );

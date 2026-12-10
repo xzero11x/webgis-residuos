@@ -106,7 +106,7 @@ function Person({ id }: { id: string }) {
     <div className="pr-page">
       <div className="pr-container">
         <nav className="pr-breadcrumb" aria-label="Ruta de navegación">
-          <Link to="/bagua-master/expedientes?vista=personas">Personas</Link>
+          <Link to="/bagua-master/padron?vista=personas">Personas</Link>
           <span aria-hidden="true">/</span>
           <span>{persona.nombre}</span>
         </nav>
@@ -176,12 +176,10 @@ function Person({ id }: { id: string }) {
                       </div>
                       <span className={`pr-chip${state.tone}`}>{state.label}</span>
                       <Button asChild size="sm" variant="outline">
-                        <Link to={`/bagua-master/expedientes/predio/${link.predio_id}`}>
-                          Expediente
-                        </Link>
+                        <Link to={`/bagua-master/padron/predio/${link.predio_id}`}>Expediente</Link>
                       </Button>
                       <Button asChild size="sm" variant="ghost">
-                        <Link to={`/bagua-master?predio=${link.predio_id}`}>Mapa</Link>
+                        <Link to={`/bagua-master/mapa?predio=${link.predio_id}`}>Mapa</Link>
                       </Button>
                     </li>
                   );
@@ -218,7 +216,7 @@ function Person({ id }: { id: string }) {
                     {!link.unidad_activa && <span className="pr-chip is-warn">Inactiva</span>}
                     <Button asChild size="sm" variant="outline">
                       <Link
-                        to={`/bagua-master/expedientes/predio/${link.predio_id}?unidad=${link.unidad_id}`}
+                        to={`/bagua-master/padron/predio/${link.predio_id}?unidad=${link.unidad_id}`}
                       >
                         Expediente
                       </Link>

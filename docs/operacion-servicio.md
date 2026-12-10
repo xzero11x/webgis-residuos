@@ -4,6 +4,10 @@ Producto: el sistema con el que la Gerencia de Gestión Ambiental demuestra, con
 trabajo extra, qué servicio de residuos presta, a quién, cuándo y con qué resultado. El mapa es una
 herramienta dentro de ese sistema.
 
+El sistema es de uso exclusivo del personal autorizado de la Gerencia de Gestión Ambiental.
+La consulta de horarios apoya el trabajo interno. El sticker QR identifica el predio durante
+el registro de Campo.
+
 Mientras la Gerencia no entregue información oficial, el producto funciona con una **simulación
 realista**, por indicación expresa del gerente. Todo lo simulado está bajo la fuente sintética
 `SINTETICO-LOCAL-V1`, lleva el distintivo «Demostración · datos sintéticos» y se reemplaza sin
@@ -16,8 +20,8 @@ tocar nada más.
 | Planificar     | Programación de rutas (días, horario, vehículo), puntos de control con hora del plano, padrón con QR              |
 | Ejecutar       | El chofer marca salida, paso por los puntos y llegada; el promotor registra la visita; la oficina, el ticket      |
 | Verificar      | Tablero diario con alertas, cumplimiento por ruta, hora real frente a la programada, toneladas pesadas            |
-| Rendir cuentas | Cierre del mes, reporte para SIGERSOL, padrón MINAM (anexos 03-A a 03-D), resumen para el concejo, hora al vecino |
-| Ajustar        | Cambio de programación con motivo y aviso al vecino, al chofer y al promotor                                      |
+| Rendir cuentas | Cierre del mes, reporte para SIGERSOL, padrón MINAM (anexos 03-A a 03-D) y resumen para el concejo |
+| Ajustar        | Cambio de programación con motivo y avisos disponibles para el personal                          |
 
 ## Qué es real y qué es simulado
 
@@ -107,8 +111,9 @@ ubicar en el mapa. Un lote se revierte mientras sus inscripciones no tengan visi
 
 ## API
 
-Públicos: `GET /api/bagua-master/servicio/programacion`, `servicio/consulta?lon&lat` (con hora
-habitual y avisos), `servicio/avisos`, `infraestructura`, `qr/{codigo}`.
+Rutas del visor accesibles sin sesión en el entorno local: `GET /api/bagua-master/servicio/programacion`,
+`servicio/consulta?lon&lat` (con hora habitual y avisos), `servicio/avisos`, `infraestructura`,
+`qr/{codigo}`. La presentación web exige ingreso con una cuenta autorizada.
 
 Con sesión (`/api/gestion`): `predios/{id}/operacion`, `campo`, `visitas`, `resultados/*`,
 `padron.csv`, `valorizacion`, `actores`, `qr/*`; `ruta/dia`, `ruta/salida`,

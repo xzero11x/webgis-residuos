@@ -81,7 +81,7 @@ test.describe('Stickers QR del predio', () => {
     );
   });
 
-  test('el vecino escanea el sticker y ve cuándo pasa el camión', async ({ page }) => {
+  test('el personal escanea el sticker y ve cuándo pasa el camión', async ({ page }) => {
     await signIn(page);
     const [label] = await labels(page.request, 'organicos');
     const publico = await page.request.get(`/api/bagua-master/qr/${label!.codigo}`);

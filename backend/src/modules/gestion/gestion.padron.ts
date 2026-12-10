@@ -276,8 +276,8 @@ const pad = (n: number, w = 5) => String(n).padStart(w, '0');
 export function createPadronRouter(pool: Pool, auth: { write: RequestHandler }) {
   const router = Router();
   const admin: RequestHandler = (_req, res, next) => {
-    if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración carga el padrón.');
+    if (['consulta', 'operario'].includes((res.locals.user as User).rol))
+      throw new AppError(403, 'FORBIDDEN', 'Tu perfil no puede importar el padrón.');
     next();
   };
 
@@ -585,10 +585,14 @@ export function createPadronRouter(pool: Pool, auth: { write: RequestHandler }) 
           direccion: z.string().trim().min(4).max(200),
           sector: z.string().trim().max(80).default(''),
           edificioId: z.string().trim().max(80).nullable().default(null),
-          lon: z.number().min(-78.62).max(-78.44),
-          lat: z.number().min(-5.74).max(-5.55),
+          lon: z.number().min(-78.62).max(-78.44).nullable().default(null),
+          lat: z.number().min(-5.74).max(-5.55).nullable().default(null),
         })
         .strict()
+        .refine(
+          (v) => (v.lon === null) === (v.lat === null) && (!v.edificioId || v.lon !== null),
+          'Indica la ubicación completa o déjala pendiente.',
+        )
         .nullable()
         .default(null),
       representante: z
@@ -622,11 +626,16 @@ export function createPadronRouter(pool: Pool, auth: { write: RequestHandler }) 
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [d.clave]);
       const repeated = (
         await c.query(
-          "SELECT nuevo FROM gestion.historial WHERE accion='padron.empadronado' AND nuevo->>'clave'=$1",
+          "SELECT nuevo,usuario_id FROM gestion.historial WHERE accion='padron.empadronado' AND nuevo->>'clave'=$1",
           [d.clave],
         )
       ).rows[0];
-      if (repeated) return { ...repeated.nuevo, repetido: true };
+      if (repeated) {
+        if (repeated.usuario_id !== user.id)
+          throw new AppError(409, 'IDEMPOTENCY_CONFLICT', 'La clave pertenece a otro registro.');
+        return { ...repeated.nuevo, repetido: true };
+      }
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('bagua:importar-padron'))");
       const fuente = (await c.query('SELECT id FROM gestion.fuente WHERE codigo=$1', [SOURCE]))
         .rows[0].id;
       const service = (
@@ -645,11 +654,13 @@ export function createPadronRouter(pool: Pool, auth: { write: RequestHandler }) 
         predioCodigo = p.codigo;
       } else {
         const n = d.nuevoPredio!;
+        const point =
+          n.lon === null ? null : JSON.stringify({ type: 'Point', coordinates: [n.lon, n.lat] });
         predioCodigo = `CAM-${pad(await nextNumber(c, `SELECT max(substring(codigo from '^CAM-(\\d+)$')::int) AS n FROM gestion.predio`))}`;
         predioId = (
           await c.query(
             `INSERT INTO gestion.predio(fuente_id,codigo,direccion,sector,uso,observaciones,ubicacion,estado_ubicacion,evidencia_ubicacion)
-             VALUES($1,$2,$3,$4,$5,$6,$7,'verificada',$8) RETURNING id`,
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
             [
               fuente,
               predioCodigo,
@@ -659,10 +670,13 @@ export function createPadronRouter(pool: Pool, auth: { write: RequestHandler }) 
                 ? 'Casa habitación'
                 : d.tipoEstablecimiento || 'Comercio',
               'Empadronado en campo.',
-              JSON.stringify({ type: 'Point', coordinates: [n.lon, n.lat] }),
-              n.edificioId
-                ? 'Edificación elegida en el mapa durante el empadronamiento'
-                : 'Punto marcado en el mapa durante el empadronamiento',
+              point,
+              point ? 'verificada' : 'pendiente',
+              !point
+                ? ''
+                : n.edificioId
+                  ? 'Edificación elegida en el mapa durante el empadronamiento'
+                  : 'Punto marcado en el mapa durante el empadronamiento',
             ],
           )
         ).rows[0].id;

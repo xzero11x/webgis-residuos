@@ -6,7 +6,7 @@ async function openMaster(page: Page) {
   const errors: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/bagua-master');
+  await page.goto('/bagua-master/mapa');
   const map = page.getByTestId('bagua-master-map');
   await expect(map).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
   await expect(map).toHaveAttribute('data-idle', 'true', { timeout: 60_000 });
@@ -36,8 +36,7 @@ test.describe('BAGUA MASTER · rutas de recolección', () => {
     await expect(page.getByTestId('bm-ruta-MUN-COMERCIAL')).toHaveCount(0);
     await expect(page.getByTestId('bm-ruta-MUN-INSTITUCIONAL')).toHaveCount(0);
     await expect(page.locator('[data-testid^="bm-ruta-"]')).toHaveCount(7);
-    await expect(panel).toContainText('ajustados a la red vial');
-    await expect(panel).toContainText('trazo original del plano se conserva');
+    await expect(panel).not.toContainText(/DWG|Georreferenciada/i);
     expect(errors).toEqual([]);
   });
 
@@ -47,11 +46,10 @@ test.describe('BAGUA MASTER · rutas de recolección', () => {
     await page.getByTestId('bm-ruta-MUN-2001').click();
     await expect(map).toHaveAttribute('data-ruta-seleccionada', 'MUN-2001');
     const ficha = page.getByTestId('bm-ruta-ficha');
-    await expect(ficha).toContainText('Georreferenciada');
-    await expect(ficha).toContainText('Longitud de trazos');
-    await expect(ficha).toContainText('Suma de trazos');
-    await expect(ficha).toContainText('RUTAS CON TIEMPO.dwg');
-    await expect(ficha).toContainText('flechas del plano');
+    await expect(ficha).toContainText('Sectores');
+    await expect(ficha).not.toContainText(
+      /Georreferenciada|Longitud de trazos|DWG|flechas del plano/i,
+    );
     await expect(map).toHaveAttribute('data-idle', 'true', { timeout: 30_000 });
     await expect.poll(async () => Number((await data(page)).rutasTrazos)).toBeGreaterThan(0);
     await page.getByTestId('bm-rutas-todas').click();
@@ -59,14 +57,13 @@ test.describe('BAGUA MASTER · rutas de recolección', () => {
     await expect(page.getByTestId('bm-ruta-MUN-1001')).toBeVisible();
   });
 
-  test('RT-03 una ruta en revisión se marca como tal y no inventa sentido', async ({ page }) => {
+  test('RT-03 una ruta sin programación muestra la falta de horario', async ({ page }) => {
     await openMaster(page);
     await page.getByTestId('bm-rutas-boton').click();
     await page.getByTestId('bm-ruta-MUN-ORGANICA').click();
     const ficha = page.getByTestId('bm-ruta-ficha');
-    await expect(ficha).toContainText('En revisión');
-    await expect(ficha).toContainText('Sin flechas recuperadas');
-    await expect(ficha).toContainText('RUTA ORGANICO.dwg');
+    await expect(ficha).toContainText('Sin horario disponible.');
+    await expect(ficha).not.toContainText(/DWG|CRS|En revisión/i);
   });
 
   test('RT-04 un clic sobre el trazo selecciona la ruta y ocultar las rutas limpia el mapa', async ({

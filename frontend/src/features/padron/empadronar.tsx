@@ -10,11 +10,10 @@ import { buildStyle } from '@/features/bagua-master/map/style';
 import { CENTER } from '@/features/bagua-master/config';
 import { Sheet } from '@/features/product/sheet';
 import { QrCode } from '@/features/qr/qr-code';
-import { enqueue, isOffline } from '@/lib/cola-envios';
 import './padron.css';
 
 // Empadronamiento corto en campo: el promotor marca la vivienda en el mapa (o la elige si ya existe),
-// anota al representante, elige el programa, el vecino acepta el uso de sus datos y sale el código
+// anota al representante, elige el programa, el participante acepta el uso de sus datos y sale el código
 // del padrón con su sticker. Un formulario, sin pasos ocultos, pensado para el celular.
 
 type Kind = 'organicos' | 'reciclables';
@@ -45,7 +44,7 @@ export function Empadronar({
   return (
     <Sheet
       open={open}
-      title="Inscribir vecino"
+      title="Inscribir participante"
       description="Empadronamiento en el programa de segregación"
       onClose={onClose}
     >
@@ -67,7 +66,6 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
   const [selected, setSelected] = useState<Existing | null>(null);
   const [consent, setConsent] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [queued, setQueued] = useState(false);
   const [clave] = useState(() => crypto.randomUUID());
   const element = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
@@ -76,8 +74,8 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
   const linked = useQuery({
     queryKey: ['gestion', 'edificio-predios', point?.edificio],
     queryFn: ({ signal }) =>
-      management<{ items: (Existing & { archivado: boolean })[] }>(
-        `/espacial/edificios/${encodeURIComponent(point!.edificio!)}/predios`,
+      management<{ items: Existing[] }>(
+        `/empadronamiento/predios?edificio=${encodeURIComponent(point!.edificio!)}`,
         'GET',
         undefined,
         signal,
@@ -86,19 +84,28 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
   });
   const found = useQuery({
     queryKey: ['gestion', 'empadronar-predio', search.trim()],
-    queryFn: ({ signal }) =>
-      management<{ predios: (Existing & { archivado: boolean })[] }>(
-        `/busqueda?q=${encodeURIComponent(search.trim())}`,
-        'GET',
-        undefined,
-        signal,
-      ),
-    enabled: usesCloudflareSession && !selected && search.trim().length >= 2,
+    queryFn: async ({ signal }) =>
+      usesCloudflareSession
+        ? (
+            await management<{ predios: (Existing & { archivado: boolean })[] }>(
+              `/busqueda?q=${encodeURIComponent(search.trim())}`,
+              'GET',
+              undefined,
+              signal,
+            )
+          ).predios.filter((p) => !p.archivado)
+        : (
+            await management<{ items: Existing[] }>(
+              `/empadronamiento/predios?q=${encodeURIComponent(search.trim())}`,
+              'GET',
+              undefined,
+              signal,
+            )
+          ).items,
+    enabled: !selected && search.trim().length >= 4,
   });
-  const existing = (linked.data?.items ?? []).filter((p) => !p.archivado);
-  const chosen = usesCloudflareSession
-    ? (selected?.id ?? 'nuevo')
-    : (choice ?? existing[0]?.id ?? 'nuevo');
+  const existing = linked.data?.items ?? [];
+  const chosen = selected?.id ?? choice ?? (existing.length === 1 ? existing[0]!.id : 'nuevo');
   const setChosen = setChoice;
 
   useEffect(() => {
@@ -160,23 +167,11 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
       setResult(data);
       void client.invalidateQueries({ queryKey: ['gestion'] });
     },
-    onError: (error, body) => {
-      if (!usesCloudflareSession && isOffline(error)) {
-        enqueue({
-          id: clave,
-          grupo: 'empadronamiento',
-          path: '/empadronamiento',
-          label: `Inscripción de ${String((body.representante as { nombre: string }).nombre)}`,
-          body,
-        });
-        setQueued(true);
-      }
-    },
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!point && !selected) return;
+    if (usesCloudflareSession && !point && !selected) return;
     const form = new FormData(event.currentTarget);
     const text = (k: string) => String(form.get(k) ?? '').trim();
     save.mutate({
@@ -185,13 +180,13 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
       tipoGenerador: generator,
       predioId: chosen !== 'nuevo' ? chosen : null,
       nuevoPredio:
-        chosen === 'nuevo' && point
+        chosen === 'nuevo'
           ? {
               direccion: text('direccion'),
               sector: text('sector'),
-              edificioId: usesCloudflareSession ? null : point.edificio,
-              lon: point.lon,
-              lat: point.lat,
+              edificioId: usesCloudflareSession ? null : (point?.edificio ?? null),
+              lon: point?.lon ?? null,
+              lat: point?.lat ?? null,
             }
           : null,
       representante: { nombre: text('nombre'), dni: text('dni') },
@@ -200,7 +195,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
       establecimiento: generator === 'no_domiciliario' ? text('establecimiento') : '',
       tipoEstablecimiento: generator === 'no_domiciliario' ? text('tipoEstablecimiento') : '',
       consentimiento: true,
-      sticker: 'generar',
+      sticker: form.get('sticker') ? 'generar' : 'no',
     });
   }
 
@@ -221,77 +216,53 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
               {result.sticker.slice(0, 4)}-{result.sticker.slice(4)}
             </span>
             <span className="op-nota">
-              Pega un sticker con este código en la puerta, o imprímelo después desde Campo ›
-              Stickers.
+              Guarda el código o solicita a administración que imprima la etiqueta.
             </span>
           </>
         )}
         <Button onClick={onClose}>Listo</Button>
       </div>
     );
-  if (queued)
-    return (
-      <div className="em-listo">
-        <strong>Inscripción guardada en el teléfono</strong>
-        <span className="op-nota">
-          No hay señal. Se enviará sola al volver la conexión; el código de padrón y el sticker
-          aparecerán en el expediente del predio.
-        </span>
-        <Button onClick={onClose}>Entendido</Button>
-      </div>
-    );
-
   return (
     <form className="em" onSubmit={submit} data-testid="em-form">
       <section>
-        <p className="op-subtitulo">
-          {usesCloudflareSession
-            ? '1. Busca el predio o marca uno nuevo en el mapa'
-            : '1. Toca la vivienda en el mapa'}
-        </p>
-        {usesCloudflareSession && (
-          <div className="gm-form">
-            <label>
-              Predio existente
-              <input
-                type="search"
-                className="pr-field"
-                value={search}
-                placeholder="Código o dirección"
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setSelected(null);
-                }}
-                maxLength={100}
-              />
-            </label>
-            {selected ? (
-              <p role="status">
-                {selected.codigo} · {selected.direccion}
-              </p>
-            ) : found.isError ? (
-              <p role="alert">No se pudo buscar el predio.</p>
-            ) : (
-              found.data && (
-                <ul className="gm-records">
-                  {found.data.predios
-                    .filter((p) => !p.archivado)
-                    .map((p) => (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          className="pr-link-button"
-                          onClick={() => setSelected(p)}
-                        >
-                          {p.codigo} · {p.direccion}
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              )
-            )}
-          </div>
-        )}
+        <p className="op-subtitulo">1. Busca el predio o indica la dirección</p>
+        <div className="gm-form">
+          <label>
+            Predio existente
+            <input
+              type="search"
+              className="pr-field"
+              value={search}
+              placeholder="Código o dirección (4 caracteres mínimo)"
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setSelected(null);
+              }}
+              maxLength={100}
+            />
+          </label>
+          {selected ? (
+            <p role="status">
+              {selected.codigo} · {selected.direccion}
+            </p>
+          ) : found.isError ? (
+            <p role="alert">No se pudo buscar el predio.</p>
+          ) : (
+            found.data && (
+              <ul className="gm-records">
+                {found.data.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" className="pr-link-button" onClick={() => setSelected(p)}>
+                      {p.codigo} · {p.direccion}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+        </div>
+        <p className="op-nota">Marca la ubicación en el mapa cuando la conozcas.</p>
         <div
           className="em-mapa"
           ref={element}
@@ -328,7 +299,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
             </label>
           </fieldset>
         )}
-        {point && chosen === 'nuevo' && (
+        {chosen === 'nuevo' && (
           <div className="op-form-grid">
             <label>
               Dirección
@@ -354,7 +325,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
           <div className="pr-segmented" role="group" aria-label="Programa">
             {(['organicos', 'reciclables'] as Kind[]).map((k) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                {k === 'organicos' ? 'Orgánicos' : 'Reciclables'}
+                {k === 'organicos' ? 'Orgánicos' : 'Aprovechables'}
               </button>
             ))}
           </div>
@@ -447,7 +418,10 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
             : CONSENT_TEXT}
         </span>
       </label>
-      {save.isError && !queued && (
+      <label className="op-check-linea">
+        <input type="checkbox" name="sticker" /> Generar etiqueta QR
+      </label>
+      {save.isError && (
         <p role="alert" className="pr-error">
           {save.error instanceof Error ? save.error.message : 'No se pudo inscribir.'}
         </p>
@@ -458,7 +432,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         </Button>
         <Button
           type="submit"
-          disabled={(!point && !selected) || !consent || save.isPending}
+          disabled={(usesCloudflareSession && !point && !selected) || !consent || save.isPending}
           data-testid="em-inscribir"
         >
           Inscribir
@@ -468,7 +442,7 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         <p className="op-nota">
           {usesCloudflareSession
             ? 'Selecciona un predio o marca su ubicación en el mapa.'
-            : 'Primero toca la vivienda en el mapa.'}
+            : 'Puedes inscribir sin marcar el mapa si ya indicaste la dirección.'}
         </p>
       )}
     </form>

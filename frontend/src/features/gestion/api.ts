@@ -44,8 +44,17 @@ export interface User {
   id: string;
   nombre: string;
   usuario: string;
-  rol: 'administrador' | 'registro' | 'consulta';
+  rol: 'administrador' | 'gerencia' | 'registro' | 'operario' | 'consulta';
+  campo_programacion_id?: string | null;
+  campo_servicio?: 'organicos' | 'reciclables' | null;
 }
+export const ROLE_LABEL: Record<User['rol'], string> = {
+  administrador: 'Administración técnica',
+  gerencia: 'Gerencia',
+  registro: 'Oficina',
+  operario: 'Operario de campo',
+  consulta: 'Consulta',
+};
 export interface Predio {
   archivado: boolean;
   motivo_archivo: string | null;

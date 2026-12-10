@@ -117,20 +117,40 @@ export function createGestionRepository(pool: Pool) {
   return {
     save: (user: User, input: PredioInput, id?: string, version?: number) =>
       transaction(pool, (c) => save(c, user, input, id, version)),
-    async list(q: string, status: string | undefined, page: number, archivo = 'activos') {
+    async list(
+      q: string,
+      status: string | undefined,
+      page: number,
+      archivo = 'activos',
+      sector?: string,
+      servicio?: string,
+    ) {
       const search = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-      const where = `WHERE (p.codigo ILIKE $1 OR p.direccion ILIKE $1 OR coalesce(p.sector,'') ILIKE $1) AND ($2::text IS NULL OR p.estado_ubicacion=$2) AND ${archivo === 'todos' ? 'true' : archivo === 'archivados' ? 'p.archivado' : 'NOT p.archivado'}`;
-      const [items, total] = await Promise.all([
+      const where = `WHERE (p.codigo ILIKE $1 OR p.direccion ILIKE $1 OR coalesce(p.sector,'') ILIKE $1)
+        AND ($2::text IS NULL OR p.estado_ubicacion=$2) AND ($3::text IS NULL OR p.sector=$3)
+        AND ($4::uuid IS NULL OR EXISTS (
+          SELECT 1 FROM gestion.participacion a WHERE a.predio_id=p.id AND a.servicio_id=$4 AND a.hasta IS NULL
+          UNION ALL
+          SELECT 1 FROM gestion.asignacion a WHERE a.predio_id=p.id AND a.servicio_id=$4 AND a.hasta IS NULL
+        )) AND ${archivo === 'todos' ? 'true' : archivo === 'archivados' ? 'p.archivado' : 'NOT p.archivado'}`;
+      const filters = [search, status ?? null, sector ?? null, servicio ?? null];
+      const [items, total, sectors] = await Promise.all([
         pool.query(
-          `SELECT ${columns} FROM gestion.predio p JOIN gestion.fuente f ON f.id=p.fuente_id ${where} ORDER BY p.codigo,p.id LIMIT 30 OFFSET $3`,
-          [search, status ?? null, (page - 1) * 30],
+          `SELECT ${columns} FROM gestion.predio p JOIN gestion.fuente f ON f.id=p.fuente_id ${where} ORDER BY p.codigo,p.id LIMIT 30 OFFSET $5`,
+          [...filters, (page - 1) * 30],
         ),
-        pool.query(`SELECT count(*)::int AS total FROM gestion.predio p ${where}`, [
-          search,
-          status ?? null,
-        ]),
+        pool.query(`SELECT count(*)::int AS total FROM gestion.predio p ${where}`, filters),
+        pool.query(
+          "SELECT DISTINCT sector FROM gestion.predio WHERE nullif(sector,'') IS NOT NULL ORDER BY sector",
+        ),
       ]);
-      return { items: items.rows, total: total.rows[0].total, page, pageSize: 30 };
+      return {
+        items: items.rows,
+        total: total.rows[0].total,
+        sectores: sectors.rows.map((r) => r.sector),
+        page,
+        pageSize: 30,
+      };
     },
     async detail(id: string, user: User) {
       const found = await pool.query(

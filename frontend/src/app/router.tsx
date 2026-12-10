@@ -1,144 +1,97 @@
-import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useLocation, type RouteObject } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/app-layout';
 import { env } from '@/config/env';
-import { MapPage } from '@/pages/map-page';
 import { SystemPage } from '@/pages/system-page';
 import { NotFoundPage } from '@/pages/not-found-page';
 
-const municipalEnabled = env.VITE_MUNICIPAL_MAP_ENABLED === 'true';
-const baguaMasterEnabled = env.VITE_BAGUA_MASTER_ENABLED === 'true';
-
-const loading = (
-  <p role="status" className="p-8 text-sm text-muted-foreground">
-    Cargando BAGUA MASTER…
-  </p>
-);
-const pageError = (
-  <div role="alert" className="p-8 text-sm">
-    Este espacio no está disponible en este momento. <a href="/bagua-master">Volver a Explorar</a> ·{' '}
-    <a href="/sistema">Estado del sistema</a>
-  </div>
-);
 const space =
   (load: () => Promise<Record<string, React.ComponentType>>, name: string) => async () => ({
     Component: (await load())[name]!,
   });
 
-// BAGUA MASTER: una aplicación con cuatro espacios (Explorar, Expedientes, Servicios y
-// Resultados) más Administración, bajo una misma carcasa con búsqueda universal. Cada
-// espacio se carga de forma diferida; si uno falla, el error queda contenido en su ruta.
-const baguaMasterRoutes: RouteObject[] = baguaMasterEnabled
-  ? [
-      {
-        // Sticker QR: horario para el vecino y acceso directo a la visita para el promotor.
-        path: '/bagua-master/q/:codigo',
-        lazy: space(() => import('@/features/qr/qr-landing'), 'QrLandingPage'),
-        errorElement: pageError,
-      },
-      {
-        // Resumen del mes para el concejo: página imprimible, fuera de la carcasa.
-        path: '/bagua-master/concejo/:mes',
-        lazy: space(() => import('@/features/cierre/concejo'), 'ConcejoPage'),
-        errorElement: pageError,
-      },
-      {
-        // Enlace anterior; la gestión ya no es una pantalla aparte.
-        path: '/bagua-master/gestion',
-        lazy: () => import('@/features/gestion/gestion-page'),
-      },
-      {
-        path: '/bagua-master',
-        lazy: () => import('@/features/product/shell'),
-        hydrateFallbackElement: loading,
-        errorElement: pageError,
-        children: [
-          {
-            // En escritorio el mapa vive en la carcasa; en el celular es esta página.
-            index: true,
-            lazy: space(() => import('@/features/product/explore-route'), 'ExploreRoute'),
-            errorElement: pageError,
-          },
-          {
-            path: 'expedientes',
-            lazy: space(() => import('@/features/product/expedientes'), 'ExpedientesPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'expedientes/predio/:id',
-            lazy: space(
-              () => import('@/features/product/expediente-predio'),
-              'ExpedientePredioPage',
-            ),
-            errorElement: pageError,
-          },
-          {
-            path: 'expedientes/persona/:id',
-            lazy: space(
-              () => import('@/features/product/expediente-persona'),
-              'ExpedientePersonaPage',
-            ),
-            errorElement: pageError,
-          },
-          {
-            path: 'servicios',
-            lazy: space(() => import('@/features/product/spaces'), 'ServiciosPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'campo',
-            lazy: space(() => import('@/features/product/campo'), 'CampoPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'campo/ruta',
-            lazy: space(() => import('@/features/operacion/chofer'), 'ChoferPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'ayuda',
-            lazy: space(() => import('@/features/ayuda/ayuda'), 'AyudaPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'operacion',
-            lazy: space(() => import('@/features/operacion/operacion-page'), 'OperacionPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'campo/etiquetas',
-            lazy: space(() => import('@/features/qr/qr-etiquetas'), 'QrEtiquetasPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'resultados',
-            lazy: space(() => import('@/features/product/spaces'), 'ResultadosPage'),
-            errorElement: pageError,
-          },
-          {
-            path: 'administracion',
-            lazy: space(() => import('@/features/product/spaces'), 'AdministracionPage'),
-            errorElement: pageError,
-          },
-        ],
-      },
-    ]
-  : [];
+// eslint-disable-next-line react-refresh/only-export-components -- redirect used only by this route table
+function PreviousAddress() {
+  const { pathname, search } = useLocation();
+  const next = pathname.replace('/expedientes', '/padron').replace('/operacion', '/servicios');
+  return <Navigate to={`${next}${search}`} replace />;
+}
+
+const bagua = '/bagua-master';
+const routes: RouteObject[] =
+  env.VITE_BAGUA_MASTER_ENABLED === 'true'
+    ? [
+        {
+          path: bagua,
+          lazy: () => import('@/features/product/shell'),
+          hydrateFallbackElement: <p role="status">Cargando WEBGIS BAGUA…</p>,
+          errorElement: (
+            <div role="alert" className="p-8 text-sm">
+              Este espacio no se pudo abrir. <a href={bagua}>Volver a WEBGIS BAGUA</a>
+            </div>
+          ),
+          children: [
+            { index: true, element: null },
+            {
+              path: 'mapa',
+              lazy: space(() => import('@/features/product/explore-route'), 'ExploreRoute'),
+            },
+            {
+              path: 'padron',
+              lazy: space(() => import('@/features/product/expedientes'), 'ExpedientesPage'),
+            },
+            {
+              path: 'padron/predio/:id',
+              lazy: space(
+                () => import('@/features/product/expediente-predio'),
+                'ExpedientePredioPage',
+              ),
+            },
+            {
+              path: 'padron/persona/:id',
+              lazy: space(
+                () => import('@/features/product/expediente-persona'),
+                'ExpedientePersonaPage',
+              ),
+            },
+            {
+              path: 'servicios/*',
+              lazy: space(() => import('@/features/product/servicios'), 'ServiciosMvp'),
+            },
+            {
+              path: 'resultados',
+              lazy: space(() => import('@/features/product/spaces'), 'ResultadosPage'),
+            },
+            { path: 'campo', lazy: space(() => import('@/features/product/campo'), 'CampoPage') },
+            {
+              path: 'campo/etiquetas',
+              lazy: space(() => import('@/features/qr/qr-etiquetas'), 'QrEtiquetasPage'),
+            },
+            {
+              path: 'q/:codigo',
+              lazy: space(() => import('@/features/qr/qr-landing'), 'QrLandingPage'),
+            },
+            {
+              path: 'administracion',
+              lazy: space(() => import('@/features/product/spaces'), 'AdministracionPage'),
+            },
+            {
+              path: 'cuenta',
+              lazy: space(() => import('@/features/product/spaces'), 'CuentaPage'),
+            },
+            { path: 'expedientes/*', element: <PreviousAddress /> },
+            { path: 'operacion', element: <PreviousAddress /> },
+            { path: '*', element: <Navigate to={bagua} replace /> },
+          ],
+        },
+      ]
+    : [];
 
 export const router = createBrowserRouter([
-  ...baguaMasterRoutes,
+  ...routes,
   {
     element: <AppLayout />,
     children: [
-      {
-        path: '/',
-        element: municipalEnabled ? (
-          <MapPage />
-        ) : baguaMasterEnabled ? (
-          <Navigate to="/bagua-master" replace />
-        ) : (
-          <NotFoundPage />
-        ),
-      },
+      { path: '/', element: routes.length ? <Navigate to={bagua} replace /> : <NotFoundPage /> },
       { path: '/sistema', element: <SystemPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],

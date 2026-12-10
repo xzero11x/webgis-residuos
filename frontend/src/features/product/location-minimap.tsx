@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { loadMapRuntime } from '@/features/bagua-master/map/runtime';
 import { buildStyle } from '@/features/bagua-master/map/style';
 import { DOWNLOAD_EXTENT } from '@/features/bagua-master/config';
@@ -19,16 +17,12 @@ export function LocationMiniMap({
   point,
   state,
   code,
-  mapHref,
   viaLink = false,
-  synthetic = false,
 }: {
   point: [number, number] | null;
   state: string;
   code: string;
-  mapHref: string;
   viaLink?: boolean;
-  synthetic?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const inside =
@@ -88,19 +82,9 @@ export function LocationMiniMap({
       )}
       <div className="pr-minimap-foot">
         {viaLink ? (
-          <span
-            className="pr-chip is-info"
-            title="Ubicado por su vínculo confirmado con una edificación Overture"
-          >
-            Vínculo espacial confirmado{synthetic ? ' · sintético' : ''}
-          </span>
+          <span className="pr-chip is-info">Ubicación registrada</span>
         ) : (
           <span className={`pr-chip ${info.tone}`}>{info.label}</span>
-        )}
-        {point && inside && (
-          <Button asChild size="sm" variant="outline">
-            <Link to={mapHref}>Ver en el mapa</Link>
-          </Button>
         )}
       </div>
     </section>

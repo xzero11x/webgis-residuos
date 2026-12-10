@@ -8,9 +8,14 @@ const options = Object.fromEntries(
 );
 const usuario = options.usuario || 'admin-bagua',
   rol = options.rol || 'administrador';
-if (!/^[a-z0-9_-]{3,50}$/.test(usuario) || !['administrador', 'registro', 'consulta'].includes(rol))
+if (
+  !/^[a-z0-9_-]{4,50}$/.test(usuario) ||
+  !['administrador', 'gerencia', 'registro', 'operario', 'consulta'].includes(rol)
+)
   throw Error('Usuario o rol inválido.');
-const password = randomBytes(24).toString('base64url');
+const password = randomBytes(24)
+  .toString('base64url')
+  .slice(0, Object.hasOwn(options, 'corta') ? 6 : 32);
 const local = process.argv.includes('--local');
 const result = spawnSync(
   local ? process.execPath : 'docker',
@@ -36,7 +41,7 @@ mkdirSync(directory, { recursive: true });
 const file = path.join(directory, `${usuario}.txt`);
 writeFileSync(
   file,
-  `BAGUA MASTER · acceso local de desarrollo\nhttp://localhost:8080/bagua-master/gestion\nUsuario: ${usuario}\nContraseña: ${password}\nPerfil técnico provisional: ${rol}\nNo publicar ni incluir en Git.\n`,
+  `BAGUA MASTER · acceso local de desarrollo\nhttp://localhost:8080/bagua-master\nUsuario: ${usuario}\nContraseña: ${password}\nPerfil: ${rol}\nNo publicar ni incluir en Git.\n`,
   { mode: 0o600 },
 );
 console.log(`Acceso creado. Credenciales guardadas solo en ${file}`);

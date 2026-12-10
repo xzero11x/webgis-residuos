@@ -152,7 +152,8 @@ function Concejo() {
           </li>
           {d.resumen.avisos > 0 && (
             <li>
-              Se publicaron {d.resumen.avisos} avisos al vecino (feriados, mantenimiento, campañas).
+              Se publicaron {d.resumen.avisos} avisos del servicio (feriados, mantenimiento,
+              campañas).
             </li>
           )}
         </ul>

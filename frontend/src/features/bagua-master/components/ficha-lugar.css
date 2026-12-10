@@ -222,3 +222,23 @@
   font-size: 12.5px;
   cursor: pointer;
 }
+
+.fl-schedule li {
+  grid-template-columns: 10px minmax(0, 1fr) auto !important;
+  align-items: start !important;
+}
+.fl-schedule .fl-dot {
+  margin-top: 6px;
+}
+.fl-slots {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+.fl-slots b {
+  margin-left: 6px;
+  color: var(--foreground);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Upload } from 'lucide-react';
+import { Imports } from '@/features/gestion/gestion-page';
+import { ImportarPadron } from '@/features/padron/importar-padron';
 import { Button } from '@/components/ui/button';
 import { management, type Person, type Predio, type User } from '@/features/gestion/api';
 import { PredioForm } from '@/features/gestion/predio-form';
 import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
 import '@/features/gestion/gestion.css';
 import { Sheet } from './sheet';
+import { RevisionesPendientes } from './revision-campo';
 import { SessionGate } from './session';
 
 const locationChip = (state: string) =>
@@ -37,14 +40,35 @@ function Records({ user }: { user: User }) {
   const client = useQueryClient();
   const edits = useWorkspaceEdits();
   const personal = user.rol !== 'consulta';
+  const building = personal ? params.get('edificio') : null;
+  const recordPath = (id: string) =>
+    building
+      ? `/bagua-master/mapa?${new URLSearchParams({ predio: id, espacial: 'revision', edificio_revision: building })}`
+      : `/bagua-master/padron/predio/${id}`;
   const peopleEnabled = personal;
   const view = params.get('vista') === 'personas' && peopleEnabled ? 'personas' : 'predios';
-  const [search, setSearch] = useState(params.get('q') ?? '');
+  const previous = (
+    useLocation().state as {
+      padron?: {
+        search: string;
+        status: string;
+        sector: string;
+        service: string;
+        archive: string;
+      };
+    } | null
+  )?.padron;
+  const [search, setSearch] = useState(params.get('q') ?? previous?.search ?? '');
   const [term, setTerm] = useState(search);
-  const [status, setStatus] = useState('');
-  const [archive, setArchive] = useState('activos');
+  const [status, setStatus] = useState(previous?.status ?? '');
+  const [sector, setSector] = useState(previous?.sector ?? '');
+  const [service, setService] = useState(previous?.service ?? '');
+  const [archive, setArchive] = useState(previous?.archive ?? 'activos');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [reviews, setReviews] = useState(false);
+  const [importKind, setImportKind] = useState('predios');
   useEffect(() => {
     const timer = setTimeout(() => {
       setTerm(search.trim());
@@ -54,16 +78,32 @@ function Records({ user }: { user: User }) {
   }, [search]);
 
   const predios = useQuery({
-    queryKey: ['gestion', 'predios', term, status, page, archive],
+    queryKey: ['gestion', 'predios', term, status, page, archive, sector, service],
     queryFn: ({ signal }) =>
-      management<{ items: Predio[]; total: number; page: number; pageSize: number }>(
-        `/predios?${new URLSearchParams({ q: term, archivo: archive, page: String(page), ...(status ? { ubicacion: status } : {}) })}`,
+      management<{
+        items: Predio[];
+        total: number;
+        page: number;
+        pageSize: number;
+        sectores: string[];
+      }>(
+        `/predios?${new URLSearchParams({ q: term, archivo: archive, page: String(page), ...(status ? { ubicacion: status } : {}), ...(sector ? { sector } : {}), ...(service ? { servicio: service } : {}) })}`,
         'GET',
         undefined,
         signal,
       ),
     enabled: view === 'predios',
     placeholderData: (previous) => previous,
+  });
+  const catalog = useQuery({
+    queryKey: ['gestion', 'catalogos'],
+    queryFn: ({ signal }) =>
+      management<{ servicios: { id: string; nombre: string; activo: boolean }[] }>(
+        '/catalogos',
+        'GET',
+        undefined,
+        signal,
+      ),
   });
   const people = useQuery({
     queryKey: ['gestion', 'personas', term],
@@ -82,7 +122,7 @@ function Records({ user }: { user: User }) {
       edits.saved();
       await client.invalidateQueries({ queryKey: ['gestion'] });
       setCreating(false);
-      navigate(`/bagua-master/expedientes/predio/${record.id}`);
+      navigate(recordPath(record.id));
     },
   });
   const data = predios.data;
@@ -98,17 +138,21 @@ function Records({ user }: { user: User }) {
     <div className="pr-container">
       <header className="pr-page-head">
         <div>
-          <p className="pr-eyebrow">Expedientes</p>
-          <h1>Consulta de expedientes</h1>
-          <p>
-            Cada predio y cada persona tiene un expediente con sus relaciones, servicios y
-            actividad. Los registros sin ubicación también tienen expediente.
-          </p>
+          <h1>Padrón municipal</h1>
+          <p>Predios, personas y sus vínculos con los servicios de recolección.</p>
         </div>
         {personal && view === 'predios' && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus /> Nuevo predio
-          </Button>
+          <div className="mvp-actions">
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> Nuevo predio
+            </Button>
+            <Button variant="ghost" onClick={() => setReviews(true)}>
+              Revisiones de campo
+            </Button>
+            <Button variant="outline" onClick={() => setImporting(true)}>
+              <Upload size={16} /> Importar
+            </Button>
+          </div>
         )}
       </header>
 
@@ -161,6 +205,38 @@ function Records({ user }: { user: User }) {
         </label>
         {view === 'predios' && (
           <>
+            <select
+              className="pr-field"
+              aria-label="Sector"
+              value={sector}
+              onChange={(e) => {
+                setSector(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todos los sectores</option>
+              {data?.sectores?.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+            <select
+              className="pr-field"
+              aria-label="Servicio"
+              value={service}
+              onChange={(e) => {
+                setService(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todos los servicios</option>
+              {catalog.data?.servicios
+                .filter((s) => s.activo)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombre}
+                  </option>
+                ))}
+            </select>
             <select
               className="pr-field"
               aria-label="Ubicación"
@@ -232,7 +308,8 @@ function Records({ user }: { user: User }) {
                       key={p.id}
                       role="row"
                       className="pr-row"
-                      to={`/bagua-master/expedientes/predio/${p.id}`}
+                      to={recordPath(p.id)}
+                      state={{ padron: { search, status, sector, service, archive } }}
                     >
                       <span role="cell" className="pr-mono">
                         {p.codigo}
@@ -307,10 +384,7 @@ function Records({ user }: { user: User }) {
                 <li key={person.id}>
                   <div className="pr-list-main">
                     <strong>
-                      <Link
-                        className="pr-link"
-                        to={`/bagua-master/expedientes/persona/${person.id}`}
-                      >
+                      <Link className="pr-link" to={`/bagua-master/padron/persona/${person.id}`}>
                         {person.nombre}
                       </Link>
                     </strong>
@@ -326,6 +400,46 @@ function Records({ user }: { user: User }) {
         </div>
       )}
 
+      <Sheet
+        open={reviews}
+        title="Revisiones de campo"
+        description="Cambios de padrón informados por operarios."
+        onClose={() => setReviews(false)}
+      >
+        {reviews && <RevisionesPendientes />}
+      </Sheet>
+      <Sheet
+        open={importing}
+        title="Importar al padrón"
+        description="Cargar, revisar y confirmar registros."
+        onClose={() => setImporting(false)}
+      >
+        {importing && (
+          <>
+            <div className="pr-segmented mvp-service-views" aria-label="Tipo de padrón">
+              <button
+                type="button"
+                aria-pressed={importKind === 'predios'}
+                onClick={() => setImportKind('predios')}
+              >
+                Predios
+              </button>
+              <button
+                type="button"
+                aria-pressed={importKind === 'participantes'}
+                onClick={() => setImportKind('participantes')}
+              >
+                Participantes
+              </button>
+            </div>
+            {importKind === 'predios' ? (
+              <Imports canReviewBatches={user.rol === 'administrador'} />
+            ) : (
+              <ImportarPadron />
+            )}
+          </>
+        )}
+      </Sheet>
       <Sheet
         open={creating}
         title="Nuevo predio"

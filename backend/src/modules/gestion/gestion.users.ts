@@ -4,10 +4,14 @@ import { z } from 'zod';
 import { AppError } from '../../shared/app-error.js';
 import { passwordHash, passwordMatches, setSessionCookie } from './gestion.auth.js';
 import { audit, transaction } from './gestion.repository.js';
-import { roleSchema, type User } from './gestion.schema.js';
+import {
+  passwordSchema as password,
+  roleSchema,
+  usernameSchema,
+  type User,
+} from './gestion.schema.js';
 
-const publicColumns = 'id,nombre,usuario,rol,activo,version,creado_en';
-const password = z.string().min(16).max(200);
+const publicColumns = 'id,nombre,usuario,rol,activo,version,creado_en,campo_programacion_id';
 export const resetPasswordInput = z
   .object({
     actualAdministrador: z.string().min(1).max(200),
@@ -18,6 +22,20 @@ export const resetPasswordInput = z
   .strict();
 export function createUsersRouter(pool: Pool) {
   const router = Router();
+  async function assignment(role: User['rol'], id?: string | null) {
+    if (role !== 'operario' || !id) return null;
+    const found = await pool.query(
+      "SELECT 1 FROM bagua_master.ruta_programacion WHERE id=$1 AND vigente AND servicio IN ('organicos','reciclables')",
+      [id],
+    );
+    if (!found.rowCount)
+      throw new AppError(
+        400,
+        'INVALID_ASSIGNMENT',
+        'Selecciona una jornada de un programa selectivo.',
+      );
+    return id;
+  }
   router.post('/password', async (req, res) => {
     const data = z
       .object({ actual: z.string().min(1).max(200), nueva: password })
@@ -47,7 +65,7 @@ export function createUsersRouter(pool: Pool) {
   });
   router.use('/usuarios', (_req, res, next) => {
     if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración gestiona cuentas de prueba.');
+      throw new AppError(403, 'FORBIDDEN', 'Solo administración técnica gestiona cuentas.');
     next();
   });
   router.get('/usuarios', async (_req, res) =>
@@ -122,20 +140,24 @@ export function createUsersRouter(pool: Pool) {
   router.post('/usuarios', async (req, res) => {
     const input = z
       .object({
-        usuario: z.string().regex(/^[a-z0-9_-]{3,50}$/),
+        usuario: usernameSchema,
         nombre: z.string().trim().min(2).max(120),
         rol: roleSchema,
+        campoProgramacion: z.string().trim().max(40).nullable().optional(),
         password,
       })
       .strict()
       .parse(req.body);
-    const hash = await passwordHash(input.password);
+    const [hash, route] = await Promise.all([
+      passwordHash(input.password),
+      assignment(input.rol, input.campoProgramacion),
+    ]);
     res.status(201).json(
       await transaction(pool, async (c) => {
         const user = (
           await c.query(
-            `INSERT INTO gestion.usuario(usuario,nombre,rol,password_hash) VALUES($1,$2,$3,$4) RETURNING ${publicColumns}`,
-            [input.usuario, input.nombre, input.rol, hash],
+            `INSERT INTO gestion.usuario(usuario,nombre,rol,password_hash,campo_programacion_id) VALUES($1,$2,$3,$4,$5) RETURNING ${publicColumns}`,
+            [input.usuario, input.nombre, input.rol, hash, route],
           )
         ).rows[0];
         await audit(c, res.locals.user, null, 'usuario.creado', null, user);
@@ -149,11 +171,13 @@ export function createUsersRouter(pool: Pool) {
       .object({
         nombre: z.string().trim().min(2).max(120),
         rol: roleSchema,
+        campoProgramacion: z.string().trim().max(40).nullable().optional(),
         activo: z.boolean(),
         version: z.number().int().positive(),
       })
       .strict()
       .parse(req.body);
+    const route = await assignment(data.rol, data.campoProgramacion);
     res.json(
       await transaction(pool, async (c) => {
         await c.query("SELECT pg_advisory_xact_lock(hashtext('gestion-users'))");
@@ -192,8 +216,16 @@ export function createUsersRouter(pool: Pool) {
         }
         const after = (
           await c.query(
-            `UPDATE gestion.usuario SET nombre=$2,rol=$3,activo=$4,version=version+1 WHERE id=$1 RETURNING ${publicColumns}`,
-            [id, data.nombre, data.rol, data.activo],
+            `UPDATE gestion.usuario SET nombre=$2,rol=$3,activo=$4,campo_programacion_id=$5,version=version+1 WHERE id=$1 RETURNING ${publicColumns}`,
+            [
+              id,
+              data.nombre,
+              data.rol,
+              data.activo,
+              data.campoProgramacion === undefined && data.rol === 'operario'
+                ? before.campo_programacion_id
+                : route,
+            ],
           )
         ).rows[0];
         if (id !== (res.locals.user as User).id)

@@ -356,7 +356,7 @@ function DrillSheet({ drill, onClose }: { drill: Drill; onClose: () => void }) {
           {query.data?.items.map((v) => (
             <li key={v.id}>
               <span className="ro-nota">{showDay(v.fecha)}</span>
-              <Link to={`/bagua-master/expedientes/predio/${v.predioId}`}>{v.direccion}</Link>
+              <Link to={`/bagua-master/padron/predio/${v.predioId}`}>{v.direccion}</Link>
               <span className="ro-nota">
                 {v.codigoPadron} ·{' '}
                 {v.resultado === 'entrego'

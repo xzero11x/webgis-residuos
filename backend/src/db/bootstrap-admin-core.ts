@@ -1,13 +1,14 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { passwordHash } from '../modules/gestion/gestion.auth.js';
+import { passwordSchema, usernameSchema } from '../modules/gestion/gestion.schema.js';
 
 export const bootstrapInput = z
   .object({
     baseConfirmada: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,62}$/),
-    usuario: z.string().regex(/^[a-z0-9_-]{3,50}$/),
+    usuario: usernameSchema,
     nombre: z.string().trim().min(2).max(120),
-    password: z.string().min(16).max(200),
+    password: passwordSchema,
   })
   .strict();
 

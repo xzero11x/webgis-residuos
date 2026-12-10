@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { management, type User } from './api';
+import { management, ROLE_LABEL, type User } from './api';
 import { useWorkspaceEdits } from './workspace-edits-context';
 
 type Account = User & { activo: boolean; version: number };
@@ -9,6 +9,9 @@ export function Users() {
   const client = useQueryClient(),
     edits = useWorkspaceEdits();
   const [selected, setSelected] = useState<Account | null>(null);
+  const [role, setRole] = useState<User['rol']>('operario');
+  const [filter, setFilter] = useState('');
+  const [limit, setLimit] = useState(8);
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
@@ -17,13 +20,38 @@ export function Users() {
     queryFn: () => management<{ items: Account[] }>('/usuarios'),
     retry: false,
   });
+  const programs = useQuery({
+    queryKey: ['gestion', 'programaciones'],
+    queryFn: () =>
+      management<{ items: { id: string; nombre: string; servicio: string }[] }>('/programaciones'),
+    enabled: role === 'operario',
+  });
+  const matching =
+    query.data?.items.filter((account) =>
+      [account.usuario, account.nombre, ROLE_LABEL[account.rol]].some((part) =>
+        part.toLowerCase().includes(filter.trim().toLowerCase()),
+      ),
+    ) ?? [];
   return (
     <section className="gm-single">
-      <h3>Cuentas de prueba</h3>
+      <h3>Usuarios y roles</h3>
       <p>
-        Perfiles técnicos provisionales. Cambiar permisos o desactivar otra cuenta revoca sus
-        sesiones. Las contraseñas no se muestran ni se guardan en historial.
+        Gerencia supervisa los programas. Oficina administra el padrón y la programación. Campo
+        inscribe participantes y registra visitas. Administración técnica gestiona los accesos.
       </p>
+      <label>
+        Buscar cuenta
+        <input
+          className="pr-field"
+          type="search"
+          value={filter}
+          placeholder="Usuario, nombre o rol"
+          onChange={(event) => {
+            setFilter(event.target.value);
+            setLimit(8);
+          }}
+        />
+      </label>
       {query.isPending ? (
         <p role="status">Cargando cuentas…</p>
       ) : query.isError ? (
@@ -33,11 +61,12 @@ export function Users() {
         </div>
       ) : (
         <ul className="gm-records">
-          {query.data.items.map((account) => (
+          {matching.slice(0, limit).map((account) => (
             <li key={account.id}>
               <strong>{account.usuario}</strong>
               <span>
-                {account.nombre} · {account.rol} · {account.activo ? 'Activa' : 'Inactiva'}
+                {account.nombre} · {ROLE_LABEL[account.rol]} ·{' '}
+                {account.activo ? 'Activa' : 'Inactiva'}
               </span>
               <Button
                 variant="outline"
@@ -45,6 +74,7 @@ export function Users() {
                 onClick={() =>
                   edits.run(() => {
                     setSelected(account);
+                    setRole(account.rol);
                     setError('');
                     setMessage('');
                   })
@@ -56,12 +86,23 @@ export function Users() {
           ))}
         </ul>
       )}
+      {query.isSuccess && !matching.length && <p>No hay cuentas con esa búsqueda.</p>}
+      {matching.length > limit && (
+        <Button variant="ghost" onClick={() => setLimit((current) => current + 8)}>
+          Mostrar más cuentas
+        </Button>
+      )}
       <Button
         variant="outline"
         disabled={pending}
-        onClick={() => edits.run(() => setSelected(null))}
+        onClick={() =>
+          edits.run(() => {
+            setSelected(null);
+            setRole('operario');
+          })
+        }
       >
-        Nueva cuenta de prueba
+        Nueva cuenta
       </Button>
       <form
         className="gm-form"
@@ -81,22 +122,25 @@ export function Users() {
               selected
                 ? {
                     nombre: f.get('nombre'),
-                    rol: f.get('rol'),
+                    rol: role,
+                    campoProgramacion: f.get('campoProgramacion') || null,
                     activo: f.get('activo') === 'on',
                     version: selected.version,
                   }
                 : {
                     usuario: f.get('usuario'),
                     nombre: f.get('nombre'),
-                    rol: f.get('rol'),
+                    rol: role,
+                    campoProgramacion: f.get('campoProgramacion') || null,
                     password: f.get('password'),
                   },
             );
             edits.saved();
             setSelected(null);
+            setRole('operario');
             form.reset();
             await client.invalidateQueries({ queryKey: ['gestion', 'usuarios'] });
-            setMessage('Cuenta guardada. Los permisos se comprueban en el servidor.');
+            setMessage('Cuenta guardada.');
           } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo guardar.');
           } finally {
@@ -112,13 +156,15 @@ export function Users() {
               name="usuario"
               autoComplete="off"
               spellCheck={false}
-              pattern="[a-z0-9_-]{3,50}"
+              minLength={4}
+              maxLength={50}
+              pattern="[^\s]+"
               required
             />
           </label>
         )}
         <label>
-          Nombre de prueba de la cuenta
+          Nombre del personal
           <input
             name="nombre"
             defaultValue={selected?.nombre}
@@ -128,13 +174,35 @@ export function Users() {
           />
         </label>
         <label>
-          Perfil técnico
-          <select name="rol" defaultValue={selected?.rol ?? 'consulta'}>
-            <option value="consulta">Consulta</option>
-            <option value="registro">Registro</option>
-            <option value="administrador">Administrador</option>
+          Rol
+          <select
+            name="rol"
+            aria-label="Rol"
+            value={role}
+            onChange={(e) => setRole(e.target.value as User['rol'])}
+          >
+            {Object.entries(ROLE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
+        {role === 'operario' && (
+          <label>
+            Jornada asignada (opcional)
+            <select name="campoProgramacion" defaultValue={selected?.campo_programacion_id ?? ''}>
+              <option value="">Sin ruta asignada</option>
+              {programs.data?.items
+                .filter((p) => p.servicio === 'organicos' || p.servicio === 'reciclables')
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nombre}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         {selected ? (
           <label>
             <input type="checkbox" name="activo" defaultChecked={selected.activo} />
@@ -142,12 +210,12 @@ export function Users() {
           </label>
         ) : (
           <label>
-            Contraseña inicial (mínimo 16 caracteres)
+            Contraseña inicial (mínimo 6 caracteres)
             <input
               name="password"
               type="password"
               autoComplete="new-password"
-              minLength={16}
+              minLength={6}
               maxLength={200}
               required
             />
@@ -164,6 +232,7 @@ export function Users() {
           account={selected}
           onSaved={() => {
             setSelected(null);
+            setRole('operario');
             setMessage('Contraseña restablecida. Se revocaron todas las sesiones de la cuenta.');
           }}
         />
@@ -231,7 +300,7 @@ function PasswordReset({ account, onSaved }: { account: Account; onSaved: () => 
             type="password"
             autoComplete="new-password"
             required
-            minLength={16}
+            minLength={6}
             maxLength={200}
           />
         </label>
@@ -242,7 +311,7 @@ function PasswordReset({ account, onSaved }: { account: Account; onSaved: () => 
             type="password"
             autoComplete="new-password"
             required
-            minLength={16}
+            minLength={6}
             maxLength={200}
           />
         </label>
@@ -309,7 +378,7 @@ export function PasswordChange() {
             type="password"
             autoComplete="new-password"
             required
-            minLength={16}
+            minLength={6}
             maxLength={200}
           />
         </label>
@@ -320,7 +389,7 @@ export function PasswordChange() {
             type="password"
             autoComplete="new-password"
             required
-            minLength={16}
+            minLength={6}
             maxLength={200}
           />
         </label>

@@ -15,8 +15,8 @@ import {
 } from 'lucide-react';
 import { management, showDay, type User } from '@/features/gestion/api';
 import { usesCloudflareSession } from '@/config/env';
-import { formatDays } from '@/features/bagua-master/components/service-format';
 import { SessionGate } from './session';
+import { ProponerRevision } from './revision-campo';
 import { DeliveryForm } from './delivery-form';
 import { QrScanner } from '@/features/qr/qr-scanner';
 import { QrVisit } from '@/features/qr/qr-visit';
@@ -41,6 +41,7 @@ interface Program {
 interface Participant {
   participacionId: string;
   codigoPadron: string | null;
+  codigoQr?: string | null;
   tipoGenerador: string | null;
   establecimiento: string | null;
   predioId: string;
@@ -60,7 +61,6 @@ interface Route {
   participantes: Participant[];
 }
 
-const SCHEDULE: Record<Kind, number[]> = { organicos: [2, 5], reciclables: [3, 6] };
 const RESULT_LABEL: Record<Result, string> = {
   entrego: 'Entregó',
   no_entrego: 'No entregó',
@@ -93,7 +93,7 @@ type MuestraCampo = Omit<Route, 'participantes'> & {
 };
 
 function CampoMuestra({ user }: { user: User }) {
-  const [kind, setKind] = useState<Kind>('organicos');
+  const [kind, setKind] = useState<Kind>('reciclables');
   const [showRegister, setShowRegister] = useState(false);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -195,7 +195,7 @@ function CampoMuestra({ user }: { user: User }) {
                   <Truck size={15} aria-hidden="true" /> Ruta del vehículo
                 </Link>
                 <button type="button" className="cp-stickers" onClick={() => setEnrolling(true)}>
-                  <UserPlus size={15} aria-hidden="true" /> Inscribir vecino
+                  <UserPlus size={15} aria-hidden="true" /> Inscribir participante
                 </button>
               </>
             )}
@@ -281,9 +281,7 @@ function CampoMuestra({ user }: { user: User }) {
                     <span className="cp-hora">{p.horaEstimada ?? '—'}</span>
                     <div className="cp-datos">
                       <strong>
-                        <Link to={`/bagua-master/expedientes/predio/${p.predioId}`}>
-                          {p.direccion}
-                        </Link>
+                        <Link to={`/bagua-master/padron/predio/${p.predioId}`}>{p.direccion}</Link>
                       </strong>
                       <span>
                         {p.predioCodigo} {p.sector ? `· ${p.sector}` : ''}
@@ -344,15 +342,25 @@ function CampoMuestra({ user }: { user: User }) {
 }
 
 function Campo({ user }: { user: User }) {
-  const [kind, setKind] = useState<Kind>('organicos');
+  const [kind, setKind] = useState<Kind>(user.campo_servicio ?? 'reciclables');
   const [date, setDate] = useState(limaToday());
   const [filter, setFilter] = useState('');
+  const [review, setReview] = useState<Participant | null>(null);
+  const [view, setView] = useState('jornada');
+  const [lookup, setLookup] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const [scanning, setScanning] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
-  const send = useCallback((path: string, body: unknown) => management(path, 'POST', body), []);
-  const queue = useQueue(send);
+  const client = useQueryClient();
+  const send = useCallback(
+    async (path: string, body: unknown) => {
+      await management(path, 'POST', body);
+      void client.invalidateQueries({ queryKey: ['gestion'] });
+    },
+    [client],
+  );
+  const queue = useQueue(send, user.id);
   const group = `campo:${kind}:${date}`;
   // Visitas registradas sin señal: se ven como hechas y se envían solas al volver la conexión.
   const pendingVisits = useMemo(
@@ -369,11 +377,10 @@ function Campo({ user }: { user: User }) {
   );
   const qrCode = params.get('qr');
   const qrVia = params.get('via') === 'codigo' ? 'codigo' : 'qr';
-  const client = useQueryClient();
   const readOnly = user.rol === 'consulta';
-  const cacheKey = `bagua-campo-${kind}-${date}`;
+  const cacheKey = `bagua-jornada-${user.id}-${kind}-${date}`;
   const query = useQuery({
-    queryKey: ['gestion', 'campo', kind, date],
+    queryKey: ['gestion', 'campo', kind, date, user.id],
     queryFn: async ({ signal }) => {
       const data = await management<Route>(
         `/campo?${new URLSearchParams({ servicio: kind, fecha: date })}`,
@@ -382,7 +389,17 @@ function Campo({ user }: { user: User }) {
         signal,
       );
       try {
-        localStorage.setItem(cacheKey, JSON.stringify(data));
+        sessionStorage.setItem(
+          cacheKey,
+          JSON.stringify({
+            ...data,
+            participantes: data.participantes.map((p) => ({
+              ...p,
+              representante: null,
+              establecimiento: null,
+            })),
+          }),
+        );
       } catch {
         /* sin almacenamiento: el recorrido no queda guardado para usarlo sin señal */
       }
@@ -390,7 +407,7 @@ function Campo({ user }: { user: User }) {
     },
     initialData: () => {
       try {
-        const raw = localStorage.getItem(cacheKey);
+        const raw = sessionStorage.getItem(cacheKey);
         return raw ? (JSON.parse(raw) as Route) : undefined;
       } catch {
         return undefined;
@@ -399,7 +416,20 @@ function Campo({ user }: { user: User }) {
     enabled: !readOnly,
     retry: false,
   });
+  const missed = useQuery({
+    queryKey: ['gestion', 'campo-busqueda', user.id, kind, date, lookup],
+    queryFn: ({ signal }) =>
+      management<Route>(
+        `/campo?${new URLSearchParams({ servicio: kind, fecha: date, q: lookup })}`,
+        'GET',
+        undefined,
+        signal,
+      ),
+    enabled: view === 'buscar' && lookup.length >= 4,
+    retry: false,
+  });
   const save = useMutation({
+    networkMode: 'always',
     mutationFn: async (body: {
       participacionId: string;
       resultado: Result;
@@ -421,9 +451,10 @@ function Campo({ user }: { user: User }) {
         );
         enqueue({
           id: full.clave,
+          owner: user.id,
           grupo: group,
           path: '/visitas',
-          label: `Visita a ${who?.direccion ?? 'participante'} · ${RESULT_LABEL[body.resultado]}`,
+          label: `Visita ${who?.codigoPadron ?? ''} · ${RESULT_LABEL[body.resultado]}`,
           body: full,
         });
         return null;
@@ -431,8 +462,8 @@ function Campo({ user }: { user: User }) {
     },
     onSuccess: () => {
       setOpen(null);
-      void client.invalidateQueries({ queryKey: ['gestion', 'campo', kind, date] });
-      void client.invalidateQueries({ queryKey: ['gestion', 'operacion'] });
+      void client.invalidateQueries({ queryKey: ['gestion', 'campo', kind, date, user.id] });
+      void client.invalidateQueries({ queryKey: ['gestion'] });
     },
   });
   const undo = useMutation({
@@ -440,10 +471,19 @@ function Campo({ user }: { user: User }) {
       management(`/visitas/${visitId}/anular`, 'POST', {
         motivo: 'Corregido en campo: registrado por error',
       }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['gestion', 'campo', kind, date] }),
+    onSuccess: () =>
+      void client.invalidateQueries({ queryKey: ['gestion', 'campo', kind, date, user.id] }),
   });
 
-  const people = useMemo(() => query.data?.participantes ?? [], [query.data]);
+  const people = useMemo(() => {
+    const jornada = query.data?.participantes ?? [];
+    if (view !== 'buscar') return jornada;
+    return [
+      ...new Map(
+        [...jornada, ...(missed.data?.participantes ?? [])].map((p) => [p.participacionId, p]),
+      ).values(),
+    ];
+  }, [query.data, missed.data, view]);
   const visible = useMemo(() => {
     const term = filter.trim().toLowerCase();
     return term
@@ -454,6 +494,11 @@ function Campo({ user }: { user: User }) {
         )
       : people;
   }, [people, filter]);
+  const listed =
+    view === 'registros'
+      ? visible.filter((p) => p.resultado || pendingVisits.has(p.participacionId))
+      : visible;
+  const qrCached = people.find((p) => p.codigoQr === qrCode);
   const done = people.filter((p) => p.resultado || pendingVisits.has(p.participacionId)).length;
   const delivered = people.filter(
     (p) => (p.resultado ?? pendingVisits.get(p.participacionId)) === 'entrego',
@@ -476,13 +521,13 @@ function Campo({ user }: { user: User }) {
     <div className="pr-page pr-embed cp-page">
       <div className="pr-container cp-container">
         <header className="cp-head">
-          <p className="pr-eyebrow">Recorrido de campo</p>
-          <h1>Registrar visitas</h1>
+          <p className="pr-eyebrow">{showDay(date)}</p>
+          <h1>Mi jornada</h1>
           <div className="cp-controls">
             <div className="pr-segmented" role="group" aria-label="Servicio">
               {(['organicos', 'reciclables'] as Kind[]).map((k) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                  {k === 'organicos' ? 'Orgánicos' : 'Reciclables'}
+                  {k === 'organicos' ? 'Orgánicos' : 'Aprovechables'}
                 </button>
               ))}
             </div>
@@ -501,27 +546,50 @@ function Campo({ user }: { user: User }) {
               onClick={() => setScanning(true)}
               data-testid="cp-escanear"
             >
-              <ScanLine size={18} aria-hidden="true" /> Escanear sticker QR
+              <ScanLine size={18} aria-hidden="true" /> Escanear QR
             </button>
-            <Link to="/bagua-master/campo/etiquetas" className="cp-stickers">
-              <QrIcon size={15} aria-hidden="true" /> Stickers
-            </Link>
-            <Link
-              to="/bagua-master/campo/ruta"
-              className="cp-stickers"
-              data-testid="cp-ruta-vehiculo"
-            >
-              <Truck size={15} aria-hidden="true" /> Ruta del vehículo
-            </Link>
+            {user.rol === 'administrador' && (
+              <Link to="/bagua-master/campo/etiquetas" className="cp-stickers">
+                <QrIcon size={15} aria-hidden="true" /> Etiquetas QR
+              </Link>
+            )}
             <button
               type="button"
               className="cp-stickers"
               onClick={() => setEnrolling(true)}
               data-testid="cp-inscribir"
             >
-              <UserPlus size={15} aria-hidden="true" /> Inscribir vecino
+              <UserPlus size={15} aria-hidden="true" /> Inscribir participante
             </button>
           </div>
+          <nav className="pr-segmented mvp-service-views" aria-label="Jornada de campo">
+            {['jornada', 'buscar', 'registros'].map((item) => (
+              <button
+                type="button"
+                key={item}
+                aria-pressed={view === item}
+                onClick={() => {
+                  setView(item);
+                  setFilter('');
+                  setLookup('');
+                }}
+              >
+                {item === 'jornada' ? 'Jornada' : item === 'buscar' ? 'Buscar' : 'Registros'}
+              </button>
+            ))}
+          </nav>
+          {queue.rechazados.length > 0 && (
+            <div role="alert" className="cp-error">
+              <strong>Registros que requieren revisión</strong>
+              <ul>
+                {queue.rechazados.map((item) => (
+                  <li key={item.id}>
+                    {item.label} · {item.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {queue.pendientes.length > 0 && (
             <p className="cp-programa" role="status" data-testid="cp-cola">
               <CloudOff size={14} aria-hidden="true" /> {queue.pendientes.length} registro(s) sin
@@ -555,6 +623,29 @@ function Campo({ user }: { user: User }) {
             code={qrCode}
             date={date}
             via={qrVia}
+            owner={user.id}
+            cached={
+              qrCached
+                ? {
+                    codigo: qrCode,
+                    fecha: date,
+                    predio: {
+                      id: qrCached.predioId,
+                      codigo: qrCached.predioCodigo,
+                      direccion: qrCached.direccion,
+                      sector: qrCached.sector,
+                    },
+                    participaciones: [
+                      {
+                        ...qrCached,
+                        servicio: kind === 'organicos' ? 'Orgánicos' : 'Aprovechables',
+                        tipo: kind,
+                        programadoHoy: true,
+                      },
+                    ],
+                  }
+                : undefined
+            }
             onClose={() =>
               setParams((previous) => {
                 const next = new URLSearchParams(previous);
@@ -563,51 +654,97 @@ function Campo({ user }: { user: User }) {
                 return next;
               })
             }
-            onSaved={() =>
-              void client.invalidateQueries({ queryKey: ['gestion', 'campo', kind, date] })
-            }
+            onSaved={() => void client.invalidateQueries({ queryKey: ['gestion'] })}
           />
         )}
 
+        <ProponerRevision participant={review} onClose={() => setReview(null)} />
         {query.isPending && <p role="status">Cargando el recorrido…</p>}
-        {query.isError && <p role="alert">No se pudo cargar el recorrido.</p>}
-        {query.data && query.data.programas.length === 0 && (
+        {query.isError && !query.data && (
+          <p role="alert">No se pudo descargar la jornada. Revisa la conexión.</p>
+        )}
+        {query.data && view === 'jornada' && query.data.programas.length === 0 && (
           <div className="pr-card pr-empty" data-testid="cp-sin-programa">
-            <strong>No hay recolección programada ese día</strong>
-            {kind === 'organicos' ? 'Orgánicos' : 'Reciclables'} se recogen los días{' '}
-            {formatDays(SCHEDULE[kind])}. Elige otra fecha.
+            <strong>Sin jornada programada para esta fecha</strong>
+            Puedes buscar un participante o identificar su predio con el QR.
+            <button className="pr-link-button" onClick={() => setView('buscar')}>
+              Buscar participante
+            </button>
           </div>
         )}
-        {query.data && query.data.programas.length > 0 && (
+        {(query.data || view === 'buscar') && (
           <>
-            <div className="cp-progreso" role="status">
-              <div className="cp-barra">
-                <span style={{ width: `${people.length ? (100 * done) / people.length : 0}%` }} />
+            {people.length > 0 && (
+              <div className="cp-progreso" role="status">
+                <div className="cp-barra">
+                  <span style={{ width: `${people.length ? (100 * done) / people.length : 0}%` }} />
+                </div>
+                <span>
+                  <strong>{done}</strong> de {people.length} visitados ·{' '}
+                  <strong>{delivered}</strong> entregaron
+                </span>
               </div>
-              <span>
-                <strong>{done}</strong> de {people.length} visitados · <strong>{delivered}</strong>{' '}
-                entregaron
-              </span>
-            </div>
-            <label className="cp-buscar">
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="Buscar dirección, código o nombre"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              />
-            </label>
+            )}
+            {view === 'buscar' && (
+              <form
+                className="cp-buscar"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setLookup(filter.trim());
+                }}
+              >
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Buscar dirección o código"
+                  placeholder="Dirección o código"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                />
+                <button type="submit" disabled={filter.trim().length < 4}>
+                  Buscar
+                </button>
+              </form>
+            )}
+            {view === 'buscar' && missed.isFetching && <p role="status">Buscando participante…</p>}
+            {view === 'buscar' && lookup && !listed.length && missed.isError && (
+              <p role="alert">
+                No se pudo buscar.{' '}
+                <button
+                  type="button"
+                  className="pr-link-button"
+                  onClick={() => void missed.refetch()}
+                >
+                  Reintentar
+                </button>
+              </p>
+            )}
+            {view === 'buscar' &&
+              lookup &&
+              !listed.length &&
+              missed.isSuccess &&
+              !missed.isFetching && (
+                <p role="status" className="mvp-empty">
+                  No encontramos participantes. Prueba con el código o una dirección distinta.
+                </p>
+              )}
+            {view === 'registros' && !listed.length && (
+              <p className="mvp-empty">Todavía no hay visitas registradas en esta vista.</p>
+            )}
+            {undo.isError && (
+              <p className="cp-error" role="alert">
+                {undo.error.message}
+              </p>
+            )}
             {save.isError && (
               <p role="alert" className="cp-error">
                 {save.error instanceof Error ? save.error.message : 'No se pudo guardar.'}
               </p>
             )}
             <ul className="cp-lista" data-testid="cp-lista">
-              {visible.map((p) => (
+              {listed.map((p) => (
                 <li key={p.participacionId} className={p.resultado ? `is-${p.resultado}` : ''}>
                   <div className="cp-fila">
-                    <span className="cp-hora">{p.horaEstimada ?? '—'}</span>
                     <div className="cp-datos">
                       <strong>{p.direccion}</strong>
                       <span>
@@ -619,9 +756,16 @@ function Campo({ user }: { user: User }) {
                         {[...p.historial].reverse().map((r, i) => (
                           <i key={i} className={`pr-visita is-${r}`} title={RESULT_LABEL[r]} />
                         ))}
-                        <Link to={`/bagua-master/expedientes/predio/${p.predioId}`}>
-                          Expediente
-                        </Link>
+                        <button
+                          className="pr-link-button"
+                          type="button"
+                          onClick={() => setReview(p)}
+                        >
+                          Solicitar revisión
+                        </button>
+                        {user.rol !== 'operario' && (
+                          <Link to={`/bagua-master/padron/predio/${p.predioId}`}>Expediente</Link>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -655,6 +799,7 @@ function Campo({ user }: { user: User }) {
                   ) : open === p.participacionId ? (
                     <DeliveryForm
                       kind={kind}
+                      weigh={false}
                       saving={save.isPending}
                       onCancel={() => setOpen(null)}
                       onSave={(entregas) =>

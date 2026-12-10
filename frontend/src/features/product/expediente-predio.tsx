@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, ClipboardPlus, MapPinned, Pencil, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -51,6 +51,7 @@ type SheetKind = null | 'gestionar' | 'editar' | 'entrega';
 
 function Dossier({ id, user }: { id: string; user: User }) {
   const [params, setParams] = useSearchParams();
+  const { state: padronState } = useLocation();
   const client = useQueryClient();
   const edits = useWorkspaceEdits();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -70,13 +71,6 @@ function Dossier({ id, user }: { id: string; user: User }) {
     retry: false,
   });
   const spatial = useSpatialLinks(usesCloudflareSession ? '' : id);
-  const operation = useQuery({
-    queryKey: ['gestion', 'operacion', id],
-    queryFn: ({ signal }) =>
-      management<{ horarios: unknown[] }>(`/predios/${id}/operacion`, 'GET', undefined, signal),
-    enabled: query.isSuccess && !usesCloudflareSession,
-    retry: false,
-  });
   const mutation = useMutation({
     mutationFn: ({
       path,
@@ -169,7 +163,9 @@ function Dossier({ id, user }: { id: string; user: User }) {
             <div style={{ marginTop: 10 }}>
               {missing ? (
                 <Button asChild variant="outline">
-                  <Link to="/bagua-master/expedientes">Volver a Expedientes</Link>
+                  <Link to="/bagua-master/padron" state={padronState}>
+                    Volver al padrón
+                  </Link>
                 </Button>
               ) : (
                 <Button variant="outline" onClick={() => void query.refetch()}>
@@ -189,7 +185,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
   const activeDeliveries = data.entregas.filter((entry) => !entry.anulada).length;
   const unitCount = units.data?.items.filter((unit) => unit.activa).length;
   const visible = showAll ? timeline : timeline.slice(0, 8);
-  const mapHref = `/bagua-master?predio=${p.id}`;
+  const mapHref = `/bagua-master/mapa?predio=${p.id}`;
   const goTo = (anchor: string) =>
     document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -197,7 +193,9 @@ function Dossier({ id, user }: { id: string; user: User }) {
     <div className="pr-page pr-embed">
       <div className="pr-container">
         <nav className="pr-breadcrumb" aria-label="Ruta de navegación">
-          <Link to="/bagua-master/expedientes">Expedientes</Link>
+          <Link to="/bagua-master/padron" state={padronState}>
+            Padrón
+          </Link>
           <span aria-hidden="true">/</span>
           <span>Predio {p.codigo}</span>
         </nav>
@@ -218,10 +216,10 @@ function Dossier({ id, user }: { id: string; user: User }) {
             <div>
               <p className="pr-eyebrow">Expediente de predio</p>
               <h1 id="dossier-title" ref={heading} tabIndex={-1}>
-                Predio {p.codigo}
+                {p.direccion}
               </h1>
               <p>
-                {p.direccion}
+                Predio {p.codigo}
                 {p.sector ? ` · ${p.sector}` : ''}
               </p>
               <div className="pr-chips" style={{ marginTop: 14 }}>
@@ -251,16 +249,14 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   <Pencil /> Editar ficha
                 </Button>
               )}
-              {user.rol === 'administrador' && <PredioArchive predio={p} />}
+              {['administrador', 'gerencia'].includes(user.rol) && <PredioArchive predio={p} />}
             </div>
           </section>
           <LocationMiniMap
             point={point}
             state={p.estado_ubicacion}
             code={p.codigo}
-            mapHref={mapHref}
             viaLink={!!linkedPoint}
-            synthetic={!!p.sintetica}
           />
         </div>
 
@@ -323,7 +319,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                           <strong>
                             <Link
                               className="pr-link"
-                              to={`/bagua-master/expedientes/persona/${link.persona_id}`}
+                              to={`/bagua-master/padron/persona/${link.persona_id}`}
                             >
                               {link.nombre}
                             </Link>
@@ -390,7 +386,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
                         </span>
                         <Link
                           className="pr-link"
-                          to={`/bagua-master?predio=${p.id}&unidad=${unit.id}`}
+                          to={`/bagua-master/mapa?predio=${p.id}&unidad=${unit.id}`}
                         >
                           Ver
                         </Link>
@@ -513,58 +509,6 @@ function Dossier({ id, user }: { id: string; user: User }) {
               sector={p.sector ?? null}
               editable={editable}
             />
-            <section className="pr-card" aria-labelledby="h-cadena" hidden={usesCloudflareSession}>
-              <div className="pr-section-head" style={{ padding: '16px 20px 0', margin: 0 }}>
-                <h2 id="h-cadena">Cadena de información</h2>
-              </div>
-              <ol className="pr-list" style={{ padding: '4px 0 8px' }}>
-                {[
-                  [
-                    'personas',
-                    'Persona o contribuyente',
-                    data.personasPermitidas ? `${data.personas.length} vínculos` : 'restringido',
-                  ],
-                  ['unidades', 'Predio y sus unidades', `${unitCount ?? '…'} unidades`],
-                  [
-                    'servicios',
-                    'Servicios y participación',
-                    `${data.asignaciones.length} asignados`,
-                  ],
-                  [
-                    'servicios',
-                    'Rutas y horarios',
-                    operation.data
-                      ? `${operation.data.horarios.length} servicios con horario`
-                      : 'consultando…',
-                  ],
-                  ['actividad', 'Entregas e historial', `${activeDeliveries} entregas`],
-                ].map(([anchor, label, count], index) => (
-                  <li key={`${anchor}-${index}`} style={{ padding: '9px 20px' }}>
-                    <span
-                      className="pr-avatar-box pr-mono"
-                      aria-hidden="true"
-                      style={{ width: 24, height: 24 }}
-                    >
-                      {index + 1}
-                    </span>
-                    <div className="pr-list-main">
-                      <strong style={{ fontSize: 13 }}>
-                        <button
-                          type="button"
-                          className="pr-link-button"
-                          style={{ textDecoration: 'none', color: 'inherit', fontWeight: 500 }}
-                          onClick={() => goTo(anchor!)}
-                        >
-                          {label}
-                        </button>
-                      </strong>
-                      <span>{count}</span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-
             <section className="pr-card" aria-labelledby="h-fuente">
               <div className="pr-section-head" style={{ padding: '16px 20px 0', margin: 0 }}>
                 <h2 id="h-fuente">Ubicación y fuente</h2>
@@ -598,7 +542,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
               </dl>
               <div hidden={usesCloudflareSession} style={{ padding: '0 20px 18px' }}>
                 <Button asChild variant="outline" size="sm">
-                  <Link to={`/bagua-master?predio=${p.id}&espacial=revision`}>
+                  <Link to={`/bagua-master/mapa?predio=${p.id}&espacial=revision`}>
                     Revisar vínculos espaciales <ArrowUpRight />
                   </Link>
                 </Button>

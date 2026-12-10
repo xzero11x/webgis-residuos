@@ -1,10 +1,66 @@
 # Avance verificable de WEBGIS BAGUA
 
 Tablero único. `[ ]` pendiente, `[~]` parcial, `[x]` probado en el alcance descrito,
-`[!]` dependencia externa. **Prioridad vigente: producto visible y utilizable**;
-ver el último corte «Producto visible y recorridos reales». Los cierres técnicos
-anteriores son evidencia histórica, no sustituyen validación de usabilidad ni
-aceptación municipal. Los registros administrativos de prueba son sintéticos.
+`[!]` dependencia externa. Los cortes anteriores se conservan como evidencia histórica.
+El alcance vigente es el primer MVP interno solicitado el 10/12/2026.
+
+## Prueba de uso y ajuste del MVP · 10/12/2026
+
+- La ficha de rutas mostraba detalles de cartografía que desplazaban los horarios.
+  Ahora muestra los servicios, días, turnos, programación y sectores. Se retiraron
+  también el panel técnico de las fichas del mapa y el control de rutas repetido.
+- La consulta por dirección en Campo devolvía HTTP 500 por un parámetro SQL faltante.
+  Se corrigió y se añadieron mensajes de error y de búsqueda sin resultados. La
+  repetición en el navegador consultó una jornada con rutas y una dirección sin
+  coincidencias, ambas con HTTP 200.
+- Servicios abre con la acción **Consultar un horario**. Los avisos identifican
+  cuando solo se comunica un cambio de turno y requieren indicar el alcance de
+  la suspensión. El expediente de predio encabeza con su dirección y permite
+  regresar al padrón con la búsqueda y los filtros.
+- Docker quedó operativo. Pasaron 183 pruebas unitarias y 6 pruebas del MVP
+  en escritorio y móvil, con comprobaciones de la ficha simplificada, el regreso
+  al padrón con el filtro y la búsqueda en Campo con y sin coincidencias.
+- Pendiente de la revisión de uso: acordar un nombre por modalidad en todas las
+  pantallas y unificar el criterio visible de ubicación cuando el predio se
+  localiza por una edificación vinculada. Los tres accesos de la auditoría se
+  desactivaron al terminar.
+
+## Primer MVP operativo local · 10/12/2026
+
+- [x] Docker levanta WEBGIS BAGUA con API, PostgreSQL/PostGIS y frontend. Se aplicaron
+      las migraciones 043–047. La copia local exige sesión y utiliza registros sintéticos.
+- [x] Administración técnica provisionó `mvp-admin` con contraseña de seis caracteres.
+      La credencial está fuera de Git. Altas, cambios de rol, desactivación y
+      restablecimiento de acceso usan la API autenticada. Los operarios reciben
+      únicamente su espacio de campo. Gerencia puede archivar y restaurar predios.
+- [x] Servicios inicia la jornada de oficina con la programación diaria. Cambio
+      excepcional y suspensión consultados contra PostgreSQL por fecha, con pruebas del
+      antes, durante y después. El mapa consulta turnos en vigor y muestra la vigencia
+      de suspensiones. El comunicado generado se puede copiar desde Servicios.
+- [x] Padrón incorpora registros con vista previa y confirmación. El ensayo en
+      navegador creó un predio sintético desde el importador, buscó un predio
+      georreferenciado, abrió su ficha en el mapa y descargó un CSV de Resultados.
+- [x] Campo conserva la visita con una cola asociada a la cuenta. La prueba abrió
+      un QR de un participante recién inscrito desde el formulario de campo, guardó
+      la visita sin señal y comprobó un único registro en el expediente y en Resultados
+      al reconectar. Campo envió una revisión del padrón, recibió 403 al consultar la
+      cola de oficina y administración cerró la revisión con su resolución registrada.
+- [x] Las fichas, el listado de participantes y los resultados consultan la misma
+      información de gestión. Las métricas distinguen inscritos al cierre, inscritos
+      con entrega y visitas. Los datos de muestra de operación se conservaron al
+      recrear frontend y backend.
+- [x] Tipos, lint y compilación Docker aprobados. Vitest aprobó 183 pruebas.
+      Playwright aprobó 9 pruebas de `bagua-mvp.spec.ts` en escritorio, tableta y móvil
+      contra la aplicación levantada. Se revisó visualmente Servicios a 1440 px y
+      Mi jornada a 390 px. Las 15 pruebas del Worker anterior también aprobaron.
+- [~] El recorrido offline se verificó con la jornada abierta y los datos
+  previamente descargados. Quedan por verificar la reapertura completa sin
+  conexión, la cámara de un teléfono físico y el piloto con personal municipal.
+- [!] Horarios, ámbitos de atención y padrones oficiales requieren validación
+  de la Gerencia. La consulta de horarios funciona para el personal autorizado.
+  La publicación para vecinos requiere autorización institucional.
+- [ ] Equivalencia de este MVP en el Worker D1. La entrega del 10/12 se levantó
+      y verificó en Docker local.
 
 ## Mapa fijo, paneles flotantes y navegación por secciones · 01/12/2026
 

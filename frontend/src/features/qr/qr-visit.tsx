@@ -5,6 +5,7 @@ import { Check, UserX, X } from 'lucide-react';
 import { management } from '@/features/gestion/api';
 import { usesCloudflareSession } from '@/config/env';
 import { DeliveryForm, type Kind } from '@/features/product/delivery-form';
+import { enqueue, isOffline, snapshot } from '@/lib/cola-envios';
 import { formatCode } from './codigo-qr';
 import './qr.css';
 
@@ -44,38 +45,73 @@ export function QrVisit({
   code,
   date,
   via,
+  owner,
+  cached,
   onClose,
   onSaved,
 }: {
   code: string;
   date: string;
   via: 'qr' | 'codigo';
+  owner?: string;
+  cached?: Scan;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
+  const [queued, setQueued] = useState<string | null>(null);
   const key = ['gestion', 'qr-visita', code, date];
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
       management<Scan>(`/qr/${code}?fecha=${date}`, 'GET', undefined, signal),
     retry: false,
+    placeholderData: cached,
   });
   const save = useMutation({
-    mutationFn: (body: {
+    networkMode: 'always',
+    mutationFn: async (body: {
       participacionId: string;
       resultado: Result;
       entregas: { material: string; cantidad: number | null }[];
-    }) =>
-      management('/visitas', 'POST', {
+    }) => {
+      const full = {
         clave: crypto.randomUUID(),
         fecha: date,
         origen: via,
         ...(usesCloudflareSession ? { codigoQr: code } : {}),
         observaciones: '',
         ...body,
-      }),
+      };
+      try {
+        return await management('/visitas', 'POST', full);
+      } catch (error) {
+        const part = query.data?.participaciones.find(
+          (p) => p.participacionId === body.participacionId,
+        );
+        if (usesCloudflareSession || !owner || !part?.tipo || !isOffline(error)) throw error;
+        if (
+          !snapshot().pendientes.some(
+            (item) =>
+              item.owner === owner &&
+              item.grupo === `campo:${part.tipo}:${date}` &&
+              (item.body as { participacionId?: string }).participacionId === body.participacionId,
+          )
+        ) {
+          enqueue({
+            owner,
+            id: full.clave,
+            grupo: `campo:${part.tipo}:${date}`,
+            path: '/visitas',
+            label: `Visita por QR · ${LABEL[body.resultado]}`,
+            body: full,
+          });
+        }
+        setQueued(body.participacionId);
+        return null;
+      }
+    },
     onSuccess: () => {
       setOpen(null);
       void client.invalidateQueries({ queryKey: key });
@@ -94,8 +130,13 @@ export function QrVisit({
           {data && (
             <span>
               {data.predio.codigo}
-              {data.predio.sector ? ` · ${data.predio.sector}` : ''} ·{' '}
-              <Link to={`/bagua-master/expedientes/predio/${data.predio.id}`}>Expediente</Link>
+              {data.predio.sector ? ` · ${data.predio.sector}` : ''}
+              {!owner && (
+                <>
+                  {' '}
+                  · <Link to={`/bagua-master/padron/predio/${data.predio.id}`}>Expediente</Link>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -103,7 +144,7 @@ export function QrVisit({
           <X size={18} />
         </button>
       </header>
-      {query.isError && (
+      {query.isError && !data && (
         <p role="alert" className="cp-error">
           {query.error instanceof Error ? query.error.message : 'No se pudo leer el sticker.'}
         </p>
@@ -138,11 +179,14 @@ export function QrVisit({
                   ? ` · ${p.entregas.map((e) => (e.cantidad ? `${e.material} ${e.cantidad} kg` : e.material)).join(', ')}`
                   : ''}
               </span>
+            ) : queued === p.participacionId ? (
+              <span className="pr-chip is-warn">Por enviar</span>
             ) : data.predio.archivado ? (
               <span className="pr-chip">Predio archivado</span>
             ) : !p.tipo ? null : open === p.participacionId ? (
               <DeliveryForm
                 kind={p.tipo}
+                weigh={usesCloudflareSession}
                 saving={save.isPending}
                 onCancel={() => setOpen(null)}
                 onSave={(entregas) =>

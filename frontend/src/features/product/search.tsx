@@ -96,7 +96,7 @@ export function UniversalSearch() {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const inExpedientes = location.pathname.startsWith('/bagua-master/expedientes');
+  const inExpedientes = location.pathname.startsWith('/bagua-master/padron');
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(value.trim()), 200);
@@ -155,12 +155,12 @@ export function UniversalSearch() {
         ]
           .filter(Boolean)
           .join(' · '),
-        open: () => `/bagua-master?persona=${p.id}`,
-        alt: { label: 'Expediente', to: `/bagua-master/expedientes/persona/${p.id}` },
+        open: () => `/bagua-master/mapa?persona=${p.id}`,
+        alt: { label: 'Expediente', to: `/bagua-master/padron/persona/${p.id}` },
       });
     for (const p of records.data?.predios ?? []) {
-      const openMap = `/bagua-master?predio=${p.id}`;
-      const dossier = `/bagua-master/expedientes/predio/${p.id}`;
+      const openMap = `/bagua-master/mapa?predio=${p.id}`;
+      const dossier = `/bagua-master/padron/predio/${p.id}`;
       list.push({
         key: `predio-${p.id}`,
         group: 'Predios',
@@ -188,8 +188,8 @@ export function UniversalSearch() {
           </>
         ),
         detail: `Dentro de ${u.direccion}`,
-        open: () => `/bagua-master?predio=${u.predio_id}&unidad=${u.id}`,
-        alt: { label: 'Expediente', to: `/bagua-master/expedientes/predio/${u.predio_id}` },
+        open: () => `/bagua-master/mapa?predio=${u.predio_id}&unidad=${u.id}`,
+        alt: { label: 'Expediente', to: `/bagua-master/padron/predio/${u.predio_id}` },
       });
     const matchedRoutes = (routes.data?.rutas ?? []).filter((r) =>
       norm(`${r.codigo} ${r.nombre} ${r.sectores.join(' ')}`).includes(norm(term)),
@@ -201,7 +201,7 @@ export function UniversalSearch() {
         icon: <Route size={15} />,
         title: <Mark text={r.nombre} term={term} />,
         detail: r.sectores.length ? r.sectores.slice(0, 3).join(' · ') : 'Ruta de recolección',
-        open: () => `/bagua-master?explorar=rutas&ruta=${encodeURIComponent(r.codigo)}`,
+        open: () => `/bagua-master/mapa?explorar=rutas&ruta=${encodeURIComponent(r.codigo)}`,
       });
     for (const item of places.data?.slice(0, 6) ?? [])
       list.push({
@@ -211,7 +211,7 @@ export function UniversalSearch() {
         title: <Mark text={item.nombre} term={term} />,
         detail: item.tabla === 'lugar' ? (item.tipo?.replace(/_/g, ' ') ?? 'Lugar') : 'Calle',
         open: () =>
-          `/bagua-master?${new URLSearchParams({
+          `/bagua-master/mapa?${new URLSearchParams({
             lugar: `${item.tabla}:${item.id}`,
             x: String(item.geometria.coordinates[0]),
             y: String(item.geometria.coordinates[1]),
@@ -432,7 +432,7 @@ export function UniversalSearch() {
                   Ingresa para buscar predios, unidades y personas.{' '}
                   <Link
                     className="pr-link"
-                    to="/bagua-master/expedientes"
+                    to="/bagua-master/padron"
                     onClick={() => setOpen(false)}
                   >
                     Ingresar

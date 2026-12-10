@@ -109,8 +109,8 @@ export function PredioReference({
       marker?.remove();
     };
   }, [map, point, canLocate, p, suspended, id]);
-  const full = `/bagua-master/expedientes/predio/${id}`;
-  const login = '/bagua-master/expedientes';
+  const full = `/bagua-master/padron/predio/${id}`;
+  const login = '/bagua-master/padron';
   const denied = query.error instanceof ApiError && query.error.status === 401;
   function choose(value: string) {
     setParams(
@@ -454,7 +454,7 @@ export function PredioReference({
                             <li key={a.id}>
                               <h3>{a.nombre}</h3>
                               <Link
-                                to={`/bagua-master?${new URLSearchParams({ ...Object.fromEntries(params), trabajo: 'gestion', vista: 'servicios', servicio: a.servicio_id, operacion: 'entregas' })}`}
+                                to={`/bagua-master/mapa?${new URLSearchParams({ ...Object.fromEntries(params), trabajo: 'gestion', vista: 'servicios', servicio: a.servicio_id, operacion: 'entregas' })}`}
                               >
                                 Consultar actividad de este servicio →
                               </Link>
@@ -531,7 +531,7 @@ export function PredioReference({
             )}
             <footer>
               <Link
-                to={`/bagua-master?${new URLSearchParams({ ...Object.fromEntries(params), espacial: 'revision' })}`}
+                to={`/bagua-master/mapa?${new URLSearchParams({ ...Object.fromEntries(params), espacial: 'revision' })}`}
               >
                 Revisar vínculos espaciales
               </Link>

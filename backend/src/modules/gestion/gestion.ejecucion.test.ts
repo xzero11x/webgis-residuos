@@ -143,7 +143,7 @@ describe('Avisos y cambios de programación', () => {
     );
   });
 
-  it('un cambio de horario exige motivo y fin posterior al inicio', () => {
+  it('el horario exige un motivo y admite un turno que termine a medianoche', () => {
     const c = {
       dias: [1, 3, 5],
       horaInicio: '06:00',
@@ -155,7 +155,8 @@ describe('Avisos y cambios de programación', () => {
       desde: '2026-12-01',
     };
     expect(scheduleChange.safeParse(c).success).toBe(true);
-    expect(scheduleChange.safeParse({ ...c, horaFin: '05:00' }).success).toBe(false);
+    expect(scheduleChange.safeParse({ ...c, horaFin: c.horaInicio }).success).toBe(false);
+    expect(scheduleChange.safeParse({ ...c, horaFin: '00:00' }).success).toBe(true);
     expect(scheduleChange.safeParse({ ...c, motivo: 'no' }).success).toBe(false);
     expect(scheduleChange.safeParse({ ...c, dias: [1, 1] }).success).toBe(false);
   });

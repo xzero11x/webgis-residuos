@@ -41,7 +41,7 @@ const ROLES = [
       ],
       ['¿Te equivocaste? Toca «Corregir» y vuelve a registrar.', null],
       [
-        'Para un vecino nuevo toca «Inscribir vecino»: marca la casa en el mapa, nombre, DNI, programa y su autorización.',
+        'Para un participante nuevo toca «Inscribir participante»: marca la casa en el mapa, nombre, DNI, programa y su autorización.',
         null,
       ],
     ],
@@ -57,11 +57,11 @@ const ROLES = [
         '/bagua-master/operacion?vista=pesaje',
       ],
       [
-        'Ante un feriado, una avería o un cambio, publica el aviso en Operación › Avisos: lo ven el vecino, el chofer y el promotor.',
+        'Ante un feriado, una avería o un cambio, publica el aviso en Operación › Avisos: lo ven el personal, el chofer y el promotor.',
         '/bagua-master/operacion?vista=avisos',
       ],
       [
-        'Para cambiar días u horarios usa Operación › Programación: pide motivo y publica el aviso al vecino.',
+        'Para cambiar días u horarios usa Operación › Programación: pide motivo y publica el aviso del cambio.',
         '/bagua-master/operacion?vista=programacion',
       ],
       [
@@ -104,8 +104,8 @@ const ROLES = [
     nota: 'Un mes cerrado ya no cambia. Si hay que corregir algo, se reabre con motivo y queda registrado.',
   },
   {
-    id: 'vecino',
-    titulo: 'Atención al vecino',
+    id: 'consultas',
+    titulo: 'Consultas sobre el servicio',
     resumen: '«¿Cuándo pasa el camión?» en segundos.',
     pasos: [
       [
@@ -116,12 +116,8 @@ const ROLES = [
         'Si hay recorridos registrados, la hora es la habitual (la real), no solo la programada.',
         null,
       ],
-      [
-        'El vecino con sticker puede escanear el QR de su puerta y ver lo mismo, con los avisos del servicio.',
-        null,
-      ],
     ],
-    nota: 'El QR no lleva datos personales: solo un código que abre el horario de ese punto.',
+    nota: 'Si llega una consulta por teléfono o en ventanilla, se responde con lo que dice la ficha. El sistema es solo para el personal de la Gerencia.',
   },
 ] as const;
 

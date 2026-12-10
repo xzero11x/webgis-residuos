@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { management, showDay, type User } from '@/features/gestion/api';
 import { AVISO_TIPO, limaToday, shortName, type Aviso } from './tipos';
 
-// Avisos del servicio: lo que se publica aquí lo ve el vecino al escanear su sticker o consultar su
+// Avisos del servicio: lo que se publica aquí lo ve el personal al consultar el horario de un predio,
 // punto, el chofer en su ruta del día y el promotor en su recorrido. Una suspensión además saca ese
 // día del cálculo de cumplimiento.
 
@@ -18,6 +18,7 @@ export function Avisos({ user }: { user: User }) {
   const client = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [all, setAll] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['gestion', 'avisos', all],
     queryFn: ({ signal }) =>
@@ -31,7 +32,10 @@ export function Avisos({ user }: { user: User }) {
   const retire = useMutation({
     mutationFn: ({ id, motivo }: { id: string; motivo: string }) =>
       management(`/avisos/${id}/retirar`, 'POST', { motivo }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['gestion'] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['gestion'] });
+      void client.invalidateQueries({ queryKey: ['bagua-master'] });
+    },
   });
   const canWrite = user.rol !== 'consulta';
   const today = limaToday();
@@ -49,13 +53,15 @@ export function Avisos({ user }: { user: User }) {
     <div className="op-avisos" data-testid="op-avisos">
       <div className="pr-section-head">
         <div>
-          <h3>Avisos al vecino, al chofer y al promotor</h3>
+          <h3>Avisos del servicio</h3>
           <p>
-            Se muestran en la página del sticker QR, en la consulta «¿cuándo pasa?» del mapa, en la
-            ruta del chofer y en el recorrido de campo, desde una semana antes.
+            Las suspensiones se reflejan en el calendario y la consulta de horarios durante el
+            periodo indicado.
           </p>
         </div>
-        {canWrite && !creating && <Button onClick={() => setCreating(true)}>Publicar aviso</Button>}
+        {canWrite && !creating && (
+          <Button onClick={() => setCreating(true)}>Crear suspensión o aviso</Button>
+        )}
       </div>
       {creating && (
         <NoticeForm
@@ -64,11 +70,13 @@ export function Avisos({ user }: { user: User }) {
           onSaved={() => {
             setCreating(false);
             void client.invalidateQueries({ queryKey: ['gestion'] });
+            void client.invalidateQueries({ queryKey: ['bagua-master'] });
           }}
         />
       )}
       {query.isPending && <div className="pr-skeleton" style={{ height: 160 }} />}
       {query.isError && <p role="alert">No se pudieron consultar los avisos.</p>}
+      {copied === 'error' && <p role="alert">Selecciona el texto del aviso para copiarlo.</p>}
       {retire.isError && <p role="alert">{retire.error.message}</p>}
       {query.isSuccess && items.length === 0 && (
         <p className="pr-empty">Sin avisos en esta consulta.</p>
@@ -101,6 +109,18 @@ export function Avisos({ user }: { user: User }) {
                         {a.retirado ? ` · retirado: ${a.motivoRetiro}` : ''}
                       </small>
                     </div>
+                    <button
+                      type="button"
+                      className="pr-link-button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(`${a.titulo}\n${a.mensaje}`).then(
+                          () => setCopied(a.id),
+                          () => setCopied('error'),
+                        );
+                      }}
+                    >
+                      {copied === a.id ? 'Copiado' : 'Copiar comunicado'}
+                    </button>
                     {canWrite && !a.retirado && a.hasta >= today && (
                       <button
                         type="button"
@@ -140,20 +160,39 @@ function NoticeForm({
 }) {
   const [tipo, setTipo] = useState<Aviso['tipo']>('suspension');
   const [selected, setSelected] = useState<string[]>([]);
+  const [allRoutes, setAllRoutes] = useState(false);
   const save = useMutation({
     mutationFn: (body: unknown) => management('/avisos', 'POST', body),
     onSuccess: onSaved,
   });
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!allRoutes && !selected.length) return;
     const form = new FormData(event.currentTarget);
+    const desde = String(form.get('desde'));
+    const hasta = String(form.get('hasta'));
+    const reason = String(form.get('mensaje')).trim();
+    const alternative = String(form.get('alternativa') ?? '').trim();
+    const scope = selected.length
+      ? programs
+          .filter((p) => selected.includes(p.id))
+          .map((p) => shortName(p.nombre))
+          .join(', ')
+      : 'todas las rutas';
+    const message =
+      tipo === 'suspension'
+        ? `Se suspende la recolección para ${scope} del ${showDay(desde)} al ${showDay(hasta)}, inclusive. Motivo: ${reason}.${alternative ? ` Atención alternativa: ${alternative}.` : ''} La programación habitual se aplica al terminar la suspensión.`
+        : reason;
     save.mutate({
       tipo,
-      titulo: String(form.get('titulo')).trim(),
-      mensaje: String(form.get('mensaje')).trim(),
+      titulo:
+        tipo === 'suspension'
+          ? 'Suspensión temporal de recolección'
+          : String(form.get('titulo')).trim(),
+      mensaje: message,
       programaciones: selected,
-      desde: String(form.get('desde')),
-      hasta: String(form.get('hasta')),
+      desde,
+      hasta,
     });
   }
   return (
@@ -161,29 +200,27 @@ function NoticeForm({
       <div className="pr-segmented" role="group" aria-label="Tipo de aviso">
         {(['suspension', 'cambio_horario', 'informativo'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tipo === t} onClick={() => setTipo(t)}>
-            {AVISO_TIPO[t]}
+            {t === 'cambio_horario' ? 'Aviso de horario' : AVISO_TIPO[t]}
           </button>
         ))}
       </div>
+      {tipo === 'cambio_horario' && (
+        <p className="pr-muted">Para ajustar el turno, abre la programación de la ruta.</p>
+      )}
+      {tipo !== 'suspension' && (
+        <label>
+          Título
+          <input className="pr-field" name="titulo" required minLength={5} maxLength={120} />
+        </label>
+      )}
       <label>
-        Título
-        <input
-          className="pr-field"
-          name="titulo"
-          required
-          minLength={5}
-          maxLength={120}
-          placeholder={tipo === 'suspension' ? 'Lunes 14: sin recolección en la Ruta 1001' : ''}
-        />
-      </label>
-      <label>
-        Mensaje para el vecino
+        {tipo === 'suspension' ? 'Motivo' : 'Mensaje'}
         <textarea
           className="pr-field"
           name="mensaje"
           required
           minLength={5}
-          maxLength={600}
+          maxLength={tipo === 'suspension' ? 160 : 600}
           rows={3}
         />
       </label>
@@ -209,13 +246,36 @@ function NoticeForm({
           />
         </label>
       </div>
+      {tipo === 'suspension' && (
+        <label>
+          Atención alternativa (opcional)
+          <input
+            className="pr-field"
+            name="alternativa"
+            maxLength={100}
+            placeholder="Lugar y horario de atención"
+          />
+        </label>
+      )}
       <fieldset className="op-checks">
-        <legend>Rutas afectadas (ninguna marcada = todo el servicio)</legend>
+        <legend>Rutas afectadas</legend>
+        <label>
+          <input
+            type="checkbox"
+            checked={allRoutes}
+            onChange={(e) => {
+              setAllRoutes(e.target.checked);
+              if (e.target.checked) setSelected([]);
+            }}
+          />
+          Todas las rutas
+        </label>
         {programs.map((p) => (
           <label key={p.id}>
             <input
               type="checkbox"
               checked={selected.includes(p.id)}
+              disabled={allRoutes}
               onChange={(event) =>
                 setSelected((s) =>
                   event.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id),
@@ -235,8 +295,8 @@ function NoticeForm({
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={save.isPending}>
-          Publicar
+        <Button type="submit" disabled={save.isPending || (!allRoutes && !selected.length)}>
+          {tipo === 'suspension' ? 'Confirmar suspensión' : 'Guardar aviso'}
         </Button>
       </div>
     </form>

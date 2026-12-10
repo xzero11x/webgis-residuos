@@ -84,7 +84,7 @@ export function Audit() {
                         <td>{row.responsable}</td>
                         <td>
                           {row.predio_id ? (
-                            <Link to={`/bagua-master/expedientes/predio/${row.predio_id}`}>
+                            <Link to={`/bagua-master/padron/predio/${row.predio_id}`}>
                               {row.predio_codigo}
                             </Link>
                           ) : (

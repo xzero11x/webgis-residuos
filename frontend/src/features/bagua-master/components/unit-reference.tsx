@@ -137,7 +137,7 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
         )}
       </div>
       <footer>
-        <Link to={`/bagua-master/expedientes/predio/${predio}?unidad=${id}`}>
+        <Link to={`/bagua-master/padron/predio/${predio}?unidad=${id}`}>
           Abrir expediente del predio
         </Link>
       </footer>

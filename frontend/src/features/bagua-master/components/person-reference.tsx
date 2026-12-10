@@ -99,7 +99,7 @@ export function PersonReference({
                   <span className="pr-chip pr-mono">{data.persona.codigo}</span>
                 </div>
                 <Button asChild variant="outline" size="sm">
-                  <Link to={`/bagua-master/expedientes/persona/${id}`}>Abrir expediente</Link>
+                  <Link to={`/bagua-master/padron/persona/${id}`}>Abrir expediente</Link>
                 </Button>
               </div>
               <p className="bm-person-note">
@@ -138,7 +138,7 @@ export function PersonReference({
                         </Button>
                         <Button asChild size="sm" variant="outline">
                           <Link
-                            to={`/bagua-master/expedientes/predio/${link.predio_id}`}
+                            to={`/bagua-master/padron/predio/${link.predio_id}`}
                             aria-label={`Expediente del predio ${link.codigo}`}
                           >
                             Expediente

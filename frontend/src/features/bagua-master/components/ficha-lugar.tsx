@@ -177,7 +177,7 @@ function Message({ error, onRetry }: { error: unknown; onRetry: () => void }) {
             : 'No se pudo cargar. Inténtalo otra vez.'}
       </p>
       {denied ? (
-        <Link to="/bagua-master/expedientes">Ingresar</Link>
+        <Link to="/bagua-master/padron">Ingresar</Link>
       ) : (
         <Button variant="outline" size="sm" onClick={onRetry}>
           Reintentar
@@ -265,7 +265,7 @@ export function FichaPredio({
                 Registrar entrega
               </Button>
             )}
-            <Link to={`/bagua-master/expedientes/predio/${id}`} className="fl-link">
+            <Link to={`/bagua-master/padron/predio/${id}`} className="fl-link">
               Abrir expediente completo <ChevronRight size={14} aria-hidden="true" />
             </Link>
           </>
@@ -351,16 +351,21 @@ export function FichaPredio({
                   </p>
                 )}
                 <ul className="fl-schedule">
-                  {schedule.map((h) => (
-                    <li key={h.id}>
+                  {groupSchedule(schedule).map((group) => (
+                    <li key={group.kind}>
                       <span
                         className="fl-dot"
-                        style={{ background: SERVICE_COLOR[h.servicio] }}
+                        style={{ background: SERVICE_COLOR[group.kind] }}
                         aria-hidden="true"
                       />
-                      <strong>{KIND[h.servicio]}</strong>
-                      <span>{formatDays(h.dias)}</span>
-                      <span className="fl-time">{hour(h)}</span>
+                      <strong>{KIND[group.kind]}</strong>
+                      <span className="fl-slots">
+                        {group.slots.map((slot) => (
+                          <span key={slot.days}>
+                            {slot.days} <b>{slot.hours.join(' y ')}</b>
+                          </span>
+                        ))}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -430,7 +435,24 @@ export function FichaPredio({
   );
 }
 
-const hour = (h: ServiceAtPoint) => h.horaHabitual ?? h.horaEstimada ?? h.horaInicio;
+const hour = (h: ServiceAtPoint) => `${h.horaInicio}–${h.horaFin}`;
+
+/** Agrupa los horarios por servicio y, dentro de cada uno, por días: «Lun · Mié · Vie 08:15 y 12:40». */
+function groupSchedule(schedule: ServiceAtPoint[]) {
+  const groups = new Map<ServiceKind, Map<string, string[]>>();
+  for (const h of [...schedule].sort((a, b) => hour(a).localeCompare(hour(b)))) {
+    const byDays = groups.get(h.servicio) ?? new Map<string, string[]>();
+    const days = formatDays(h.dias);
+    const hours = byDays.get(days) ?? [];
+    if (!hours.includes(hour(h))) hours.push(hour(h));
+    byDays.set(days, hours);
+    groups.set(h.servicio, byDays);
+  }
+  return [...groups].map(([kind, byDays]) => ({
+    kind,
+    slots: [...byDays].map(([days, hours]) => ({ days, hours })),
+  }));
+}
 const order = (next: string) => (next === 'hoy' ? 0 : next === 'mañana' ? 1 : 2);
 
 interface PersonLinks {
@@ -456,7 +478,8 @@ export function FichaPersona({
   id: string;
   map: MapLibreMap | null;
   onClose: () => void;
-  onPredio: (predioId: string) => void;
+  /** `back`: false cuando la persona tiene un solo predio (no hay a qué volver). */
+  onPredio: (predioId: string, back?: boolean) => void;
 }) {
   const query = useQuery({
     queryKey: ['gestion', 'persona-vinculos', id],
@@ -466,6 +489,10 @@ export function FichaPersona({
   });
   const links = (query.data?.vinculos ?? []).filter((v) => !v.hasta);
   const predios = [...new Map(links.map((v) => [v.predio_id, v])).values()];
+  const only = query.isSuccess && predios.length === 1 ? predios[0]!.predio_id : null;
+  useEffect(() => {
+    if (only) onPredio(only, false);
+  }, [only, onPredio]);
   const details = useQueries({
     queries: predios.slice(0, 20).map((v) => ({
       queryKey: ['gestion', 'inspector', v.predio_id],
@@ -497,7 +524,7 @@ export function FichaPersona({
       onClose={onClose}
       footer={
         person ? (
-          <Link to={`/bagua-master/expedientes/persona/${id}`} className="fl-link">
+          <Link to={`/bagua-master/padron/persona/${id}`} className="fl-link">
             Abrir expediente completo <ChevronRight size={14} aria-hidden="true" />
           </Link>
         ) : undefined

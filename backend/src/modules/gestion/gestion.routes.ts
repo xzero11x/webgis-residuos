@@ -17,11 +17,9 @@ import { createImportReversalRouter } from './gestion.import-reversal.js';
 import { createMapCorrectionsRouter } from './gestion.map-corrections.js';
 import { createOperationRouter } from './gestion.operacion.js';
 import { createQrRouter } from './gestion.qr.js';
-import { createExecutionRouter } from './gestion.ejecucion.js';
 import { createNoticesRouter } from './gestion.avisos.js';
-import { createClosingRouter } from './gestion.cierre.js';
 import { createPadronRouter } from './gestion.padron.js';
-import { createRecyclersRouter } from './gestion.recicladores.js';
+import { createMvpRouter } from './gestion.mvp.js';
 import { AppError } from '../../shared/app-error.js';
 import { env } from '../../config/env.js';
 import { assertFixtureTarget, fixtureTargetConfigured } from '../../db/fixture-target.js';
@@ -61,7 +59,10 @@ export function createGestionRouter(pool: Pool) {
   });
   router.post('/sesion', async (req, res) => {
     const data = z
-      .object({ usuario: z.string().trim().min(1).max(100), password: z.string().min(1).max(200) })
+      .object({
+        usuario: z.string().min(4).max(100).regex(/^\S+$/u),
+        password: z.string().min(6).max(200),
+      })
       .strict()
       .parse(req.body);
     res.json(await auth.login(req, res, data.usuario, data.password));
@@ -80,6 +81,22 @@ export function createGestionRouter(pool: Pool) {
       return res.json({ fixturesPermitidos: false, accesoLibre: false });
     await assertFixtureTarget(pool, env);
     return res.json({ fixturesPermitidos: true, accesoLibre: open });
+  });
+  router.use(createUsersRouter(pool));
+  router.use((req, res, next) => {
+    const field = (res.locals.user as User).rol === 'operario';
+    const read = req.method === 'GET' || req.method === 'HEAD';
+    const allowed = read
+      ? /^\/(campo|materiales-activos|qr\/[A-Za-z0-9-]+|empadronamiento\/predios)\/?$/.test(
+          req.path,
+        )
+      : req.method === 'POST' &&
+        /^\/(visitas(?:\/[a-f0-9-]+\/anular)?|empadronamiento|campo\/revisiones)\/?$/i.test(
+          req.path,
+        );
+    if (field && !allowed)
+      throw new AppError(403, 'FORBIDDEN', 'Tu perfil solo tiene acceso a la jornada de campo.');
+    next();
   });
   // Correcciones cartográficas del mapa: no son datos del padrón, así que van antes del control
   // de fixtures (solo exigen sesión con permiso de escritura).
@@ -101,24 +118,20 @@ export function createGestionRouter(pool: Pool) {
   );
   router.get('/predios', async (req, res) => {
     const f = filterInput.parse(req.query);
-    res.json(await repo.list(f.q, f.ubicacion, f.page, f.archivo));
+    res.json(await repo.list(f.q, f.ubicacion, f.page, f.archivo, f.sector, f.servicio));
   });
   router.use('/catalogos', createCatalogRouter(pool));
-  router.use(createUsersRouter(pool));
   router.use(createUnitsRouter(pool));
+  router.use(createMvpRouter(pool));
   router.use(createSearchRouter(pool));
   router.use(createSpatialRouter(pool));
   router.use(createDeliveryCorrectionsRouter(pool));
   router.use(createServiceOperationRouter(pool));
   router.use(createAuditRouter(pool));
-  router.use(createImportReversalRouter(pool));
   router.use(createOperationRouter(pool, auth));
   router.use(createQrRouter(pool, auth));
-  router.use(createExecutionRouter(pool, auth));
   router.use(createNoticesRouter(pool, auth));
-  router.use(createClosingRouter(pool, auth));
   router.use(createPadronRouter(pool, auth));
-  router.use(createRecyclersRouter(pool, auth));
   router.get('/predios/:id', async (req, res) =>
     res.json(await repo.detail(z.uuid().parse(req.params.id), res.locals.user)),
   );
@@ -133,8 +146,12 @@ export function createGestionRouter(pool: Pool) {
     res.json(row);
   });
   router.post('/predios/:id/archivo', auth.write, async (req, res) => {
-    if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración archiva o restaura.');
+    if (!['administrador', 'gerencia'].includes((res.locals.user as User).rol))
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Gerencia y administración pueden archivar o restaurar.',
+      );
     const id = z.uuid().parse(req.params.id),
       input = z
         .object({
@@ -516,8 +533,8 @@ export function createGestionRouter(pool: Pool) {
     res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
   });
   router.post('/importaciones/columnas', auth.write, async (req, res) => {
-    if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración puede importar.');
+    if ((res.locals.user as User).rol === 'consulta')
+      throw new AppError(403, 'FORBIDDEN', 'Tu perfil no puede importar datos.');
     const data = z
       .object({ contenido: z.string().min(1).max(700000), separador: z.enum([',', ';', '\t']) })
       .strict()
@@ -526,8 +543,8 @@ export function createGestionRouter(pool: Pool) {
     res.json({ columnas: parsed.headers, filas: parsed.rows.length });
   });
   router.post('/importaciones/validar', auth.write, async (req, res) => {
-    if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración puede importar.');
+    if ((res.locals.user as User).rol === 'consulta')
+      throw new AppError(403, 'FORBIDDEN', 'Tu perfil no puede importar datos.');
     const csv = req.body?.formato === 'csv';
     const parsedFile = csv
       ? csvInput.parse(
@@ -583,8 +600,8 @@ export function createGestionRouter(pool: Pool) {
     );
   });
   router.post('/importaciones/:id/aplicar', auth.write, async (req, res) => {
-    if ((res.locals.user as User).rol !== 'administrador')
-      throw new AppError(403, 'FORBIDDEN', 'Solo administración puede importar.');
+    if ((res.locals.user as User).rol === 'consulta')
+      throw new AppError(403, 'FORBIDDEN', 'Tu perfil no puede importar datos.');
     res.json(
       await repo.applyImport(
         res.locals.user,
@@ -593,5 +610,6 @@ export function createGestionRouter(pool: Pool) {
       ),
     );
   });
+  router.use(createImportReversalRouter(pool));
   return router;
 }

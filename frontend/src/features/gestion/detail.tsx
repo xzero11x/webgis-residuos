@@ -298,7 +298,7 @@ export function PredioDetail({
               </div>
             </dl>
             {p.ubicacion && (
-              <Link className="gm-link" to={`/bagua-master?${mapParams}`}>
+              <Link className="gm-link" to={`/bagua-master/mapa?${mapParams}`}>
                 Ver referencia del predio en el mapa
               </Link>
             )}

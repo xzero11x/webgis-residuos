@@ -14,7 +14,7 @@ export function GestionPage() {
   const [params] = useSearchParams();
   const next = new URLSearchParams(params);
   next.set('trabajo', 'gestion');
-  return <Navigate to={`/bagua-master?${next}`} replace />;
+  return <Navigate to={`/bagua-master/mapa?${next}`} replace />;
 }
 export function Reports({ user }: { user: User }) {
   const [params] = useSearchParams();
@@ -180,7 +180,7 @@ export function Reports({ user }: { user: User }) {
     </section>
   );
 }
-export function Imports() {
+export function Imports({ canReviewBatches = true }: { canReviewBatches?: boolean } = {}) {
   const [resolutions, setResolutions] = useState<
     Record<string, { accion: string; campos: string[] }>
   >({});
@@ -266,18 +266,13 @@ export function Imports() {
   return (
     <section className="gm-single">
       <h3>Preparar una importación</h3>
-      <details>
-        <summary>Consultar lotes y revertir cambios</summary>
-        <ImportHistory />
-      </details>
-      <p>
-        Contrato versión 1 para ensayos sintéticos. Validar no modifica el padrón. Los conflictos se
-        detienen sin sobrescribir correcciones locales.
-      </p>
-      <p className="gm-muted">
-        La futura fuente de Rentas necesitará autorización, revisión del formato y conciliación.
-        Este contrato rechaza lotes marcados como reales.
-      </p>
+      {canReviewBatches && (
+        <details>
+          <summary>Consultar lotes y revertir cambios</summary>
+          <ImportHistory />
+        </details>
+      )}
+      <p>Selecciona el archivo, revisa los registros y confirma la importación.</p>
       <label>
         Formato de importación
         <select
@@ -291,7 +286,7 @@ export function Imports() {
           }}
         >
           <option value="csv">Archivo CSV con mapeo</option>
-          <option value="json">Contrato JSON</option>
+          <option value="json">Archivo JSON</option>
         </select>
       </label>
       {format === 'csv' ? (

@@ -51,8 +51,8 @@ function Etiquetas({ user }: { user: User }) {
             <p className="pr-eyebrow">Campo · stickers</p>
             <h1>Stickers QR de los inscritos</h1>
             <p>
-              Cada sticker lleva solo un código: el vecino ve su horario de recolección y el
-              promotor registra la visita al escanearlo.{' '}
+              Cada sticker lleva solo un código: al escanearlo, el promotor identifica el predio y
+              registra la visita. Sin sesión de la Gerencia no muestra nada.{' '}
               <Link to="/bagua-master/campo">Volver a Campo</Link>
             </p>
           </div>
@@ -108,7 +108,7 @@ function Etiquetas({ user }: { user: User }) {
             <li key={l.codigo}>
               <QrCode value={qrUrl(l.codigo)} size={96} title={`QR ${formatCode(l.codigo)}`} />
               <strong className="pr-mono">{formatCode(l.codigo)}</strong>
-              <Link to={`/bagua-master/expedientes/predio/${l.predioId}`}>{l.direccion}</Link>
+              <Link to={`/bagua-master/padron/predio/${l.predioId}`}>{l.direccion}</Link>
               <span>
                 {l.sector} · {l.padron}
               </span>

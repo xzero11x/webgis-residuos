@@ -59,7 +59,7 @@ export function ServiceOperation({ user }: { user: User }) {
     if (row.unidad_id) next.set('unidad', row.unidad_id);
     if (activity) next.set('accion', 'entrega');
     const query = next.toString();
-    return `/bagua-master/expedientes/predio/${row.predio_id}${query ? `?${query}` : ''}`;
+    return `/bagua-master/padron/predio/${row.predio_id}${query ? `?${query}` : ''}`;
   }
   return (
     <section className="gm-single">

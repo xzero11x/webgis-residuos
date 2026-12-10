@@ -25,7 +25,7 @@ export const SELECTIVE = {
   },
 } as const;
 const tipo = z.enum(['organicos', 'reciclables']);
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 const limaToday = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 
@@ -50,8 +50,8 @@ export const visitInput = z
       .default([]),
   })
   .strict()
-  .refine((v) => (v.resultado === 'entrego') === v.entregas.length > 0, {
-    message: 'Una entrega necesita al menos un material; sin entrega no se registran materiales.',
+  .refine((v) => v.resultado === 'entrego' || v.entregas.length === 0, {
+    message: 'Los materiales solo se registran cuando hubo una entrega.',
     path: ['entregas'],
   })
   .refine((v) => new Set(v.entregas.map((e) => e.material)).size === v.entregas.length, {
@@ -113,8 +113,8 @@ export function createOperationRouter(
     const schedule = found.punto
       ? (
           await pool.query(
-            `SELECT x.programacion_id AS id,x.ruta_codigo AS ruta,x.ruta_nombre AS "rutaNombre",x.color,x.servicio,x.nombre,x.dias,
-                    to_char(x.hora_inicio,'HH24:MI') AS "horaInicio",to_char(x.hora_fin,'HH24:MI') AS "horaFin",x.turno,
+            `SELECT x.programacion_id AS id,x.ruta_codigo AS ruta,x.ruta_nombre AS "rutaNombre",x.color,x.servicio,x.nombre,g.dias,
+                    to_char(g.hora_inicio,'HH24:MI') AS "horaInicio",to_char(g.hora_fin,'HH24:MI') AS "horaFin",g.turno,
                     x.operador,to_char(x.hora_estimada,'HH24:MI') AS "horaEstimada",x.base,
                     CASE WHEN a.recorridos >= 3 THEN to_char(('2000-01-01'::timestamp + make_interval(secs =>
                       round(extract(epoch FROM x.hora_estimada + make_interval(mins => a.minutos)) / 300) * 300))::time,'HH24:MI') END AS "horaHabitual",
@@ -126,6 +126,7 @@ export function createOperationRouter(
                         AND v.desde <= (now() AT TIME ZONE 'America/Lima')::date + 14
                         AND (cardinality(v.programaciones)=0 OR x.programacion_id=ANY(v.programaciones))) AS avisos
              FROM bagua_master.recoleccion_en_punto($1) x
+             JOIN bagua_master.programacion_en((now() AT TIME ZONE 'America/Lima')::date) g ON g.id=x.programacion_id
              LEFT JOIN LATERAL bagua_master.atraso_habitual(x.programacion_id, $1) a ON true
              ORDER BY x.servicio,x.hora_estimada`,
             [found.punto],
@@ -165,27 +166,36 @@ export function createOperationRouter(
   // ---------------------------------------------------------------- campo: recorrido del día
   router.get('/campo', auth.privateData, async (req, res) => {
     const q = z
-      .object({ servicio: tipo, fecha: day.optional(), ruta: z.string().max(40).optional() })
+      .object({
+        servicio: tipo,
+        fecha: day.optional(),
+        ruta: z.string().max(40).optional(),
+        q: z.string().trim().min(4).max(120).optional(),
+      })
       .strict()
       .parse(req.query);
     const fecha = q.fecha ?? limaToday();
+    const user = res.locals.user as User;
+    const worker = user.rol === 'operario';
     const programs = (
       await pool.query(
         `SELECT g.id,g.ruta_codigo AS ruta,r.nombre AS "rutaNombre",r.color,g.nombre,
                 to_char(g.hora_inicio,'HH24:MI') AS "horaInicio",to_char(g.hora_fin,'HH24:MI') AS "horaFin",g.operador
-         FROM bagua_master.ruta_programacion g JOIN bagua_master.ruta r ON r.codigo=g.ruta_codigo
-         WHERE g.vigente AND g.servicio=$1 AND extract(isodow FROM $2::date)::smallint = ANY(g.dias)
+         FROM bagua_master.programacion_en($2::date) g JOIN bagua_master.ruta r ON r.codigo=g.ruta_codigo
+         WHERE NOT bagua_master.programacion_suspendida(g.id,$2::date) AND g.servicio=$1 AND extract(isodow FROM $2::date)::smallint = ANY(g.dias)
            AND ($3::text IS NULL OR g.ruta_codigo=$3)
+           AND ($4::text IS NULL OR g.id=$4)
          ORDER BY g.hora_inicio`,
-        [q.servicio, fecha, q.ruta ?? null],
+        [q.servicio, fecha, q.ruta ?? null, worker ? (user.campo_programacion_id ?? null) : null],
       )
     ).rows;
-    if (!programs.length) return res.json({ fecha, programas: [], participantes: [] });
+    if (!programs.length && !q.q) return res.json({ fecha, programas: [], participantes: [] });
     const rows = (
       await pool.query(
         `SELECT a.id AS "participacionId",a.codigo_padron AS "codigoPadron",a.tipo_generador AS "tipoGenerador",
                 a.establecimiento,p.id AS "predioId",p.codigo AS "predioCodigo",p.direccion,p.sector,
-                r.nombre AS representante,h.programacion_id AS programa,h.ruta_codigo AS ruta,
+                CASE WHEN NOT $5 OR h.programacion_id IS NOT NULL THEN r.nombre END AS representante,
+                qr.codigo AS "codigoQr", h.programacion_id AS programa,h.ruta_codigo AS ruta,
                 to_char(h.hora_estimada,'HH24:MI') AS "horaEstimada",
                 v.id AS "visitaId",v.resultado,
                 (SELECT coalesce(json_agg(json_build_object('material',e.material,'cantidad',e.cantidad) ORDER BY e.material),'[]')
@@ -196,16 +206,26 @@ export function createOperationRouter(
                    ORDER BY v3.fecha DESC LIMIT 6) x) AS historial
          FROM gestion.participacion a
          JOIN gestion.servicio s ON s.id=a.servicio_id
-         JOIN gestion.predio p ON p.id=a.predio_id AND NOT p.archivado AND p.ubicacion IS NOT NULL
+         JOIN gestion.predio p ON p.id=a.predio_id AND NOT p.archivado
          LEFT JOIN gestion.persona r ON r.id=a.representante_id
-         CROSS JOIN LATERAL (
+         LEFT JOIN gestion.codigo_qr qr ON qr.predio_id=p.id AND qr.estado='activo'
+         LEFT JOIN LATERAL (
            SELECT x.* FROM bagua_master.recoleccion_en_punto(ST_SetSRID(ST_GeomFromGeoJSON(p.ubicacion::text),4326)) x
            WHERE x.programacion_id = ANY($3::text[]) ORDER BY x.distancia_m LIMIT 1
-         ) h
+         ) h ON true
          LEFT JOIN gestion.visita v ON v.participacion_id=a.id AND v.fecha=$2::date AND NOT v.anulada
          WHERE s.codigo = ANY($1::text[]) AND a.desde<=$2::date AND (a.hasta IS NULL OR a.hasta>=$2::date)
-         ORDER BY h.hora_estimada,p.direccion`,
-        [SELECTIVE[q.servicio].codes, fecha, programs.map((p) => p.id)],
+           AND (h.programacion_id IS NOT NULL OR $4::text IS NOT NULL)
+           AND ($4::text IS NULL OR position(lower($4) in lower(concat_ws(' ',p.codigo,a.codigo_padron,p.direccion)))>0)
+         ORDER BY h.hora_estimada,p.direccion LIMIT $6`,
+        [
+          SELECTIVE[q.servicio].codes,
+          fecha,
+          programs.map((p) => p.id),
+          q.q ?? null,
+          worker,
+          worker && q.q ? 20 : 2000,
+        ],
       )
     ).rows;
     res.json({ fecha, programas: programs, participantes: rows });
@@ -224,15 +244,34 @@ export function createOperationRouter(
     const user = res.locals.user as User;
     if (d.fecha > limaToday())
       throw new AppError(400, 'INVALID_DATE', 'No se registran visitas en fechas futuras.');
-    const existing = (await pool.query('SELECT id FROM gestion.visita WHERE clave=$1', [d.clave]))
-      .rows[0];
-    if (existing) return res.status(200).json({ id: existing.id, repetida: true });
     const created = await transaction(pool, async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [d.clave]);
+      const existing = (
+        await c.query(
+          'SELECT id,responsable_id,participacion_id,fecha::text,resultado,origen FROM gestion.visita WHERE clave=$1',
+          [d.clave],
+        )
+      ).rows[0];
+      if (existing) {
+        if (
+          existing.responsable_id !== user.id ||
+          existing.participacion_id !== d.participacionId ||
+          existing.fecha !== d.fecha ||
+          existing.resultado !== d.resultado ||
+          existing.origen !== d.origen
+        )
+          throw new AppError(
+            409,
+            'IDEMPOTENCY_CONFLICT',
+            'La clave ya está asociada a otro registro.',
+          );
+        return { id: existing.id, repetida: true };
+      }
       await assertOpenPeriod(c, d.fecha);
       const part = (
         await c.query(
           `SELECT a.id,a.predio_id,a.desde::text,a.hasta::text,p.archivado FROM gestion.participacion a
-           JOIN gestion.predio p ON p.id=a.predio_id WHERE a.id=$1 FOR SHARE OF a`,
+           JOIN gestion.predio p ON p.id=a.predio_id WHERE a.id=$1 FOR UPDATE OF a FOR SHARE OF p`,
           [d.participacionId],
         )
       ).rows[0];
@@ -299,7 +338,7 @@ export function createOperationRouter(
       });
       return visit;
     });
-    res.status(201).json(created);
+    res.status(created.repetida ? 200 : 201).json(created);
   });
 
   router.post('/visitas/:id/anular', auth.write, async (req, res) => {
@@ -310,8 +349,17 @@ export function createOperationRouter(
       .parse(req.body);
     const user = res.locals.user as User;
     await transaction(pool, async (c) => {
-      const current = (await c.query('SELECT fecha::text FROM gestion.visita WHERE id=$1', [id]))
-        .rows[0];
+      const current = (
+        await c.query(
+          'SELECT fecha::text,responsable_id FROM gestion.visita WHERE id=$1 FOR UPDATE',
+          [id],
+        )
+      ).rows[0];
+      if (
+        user.rol === 'operario' &&
+        (!current || current.responsable_id !== user.id || current.fecha !== limaToday())
+      )
+        throw new AppError(403, 'FORBIDDEN', 'Puedes corregir tus propias visitas del día.');
       if (current) await assertOpenPeriod(c, current.fecha);
       const visit = (
         await c.query(

@@ -107,9 +107,11 @@ export function createQrRouter(pool: Pool, auth: { write: RequestHandler }) {
     const scheduled = found.ubicacion
       ? (
           await pool.query(
-            `SELECT servicio,to_char(hora_estimada,'HH24:MI') AS hora FROM bagua_master.recoleccion_en_punto(
-               ST_SetSRID(ST_GeomFromGeoJSON($1),4326))
-             WHERE extract(isodow FROM $2::date)::smallint = ANY(dias)`,
+            `SELECT x.servicio FROM bagua_master.recoleccion_en_punto(
+               ST_SetSRID(ST_GeomFromGeoJSON($1),4326)) x
+             JOIN bagua_master.programacion_en($2::date) g ON g.id=x.programacion_id
+             WHERE extract(isodow FROM $2::date)::smallint = ANY(g.dias)
+               AND NOT bagua_master.programacion_suspendida(g.id,$2::date)`,
             [JSON.stringify(found.ubicacion), fecha],
           )
         ).rows

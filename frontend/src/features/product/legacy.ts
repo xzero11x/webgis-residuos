@@ -19,8 +19,8 @@ export function legacyWorkTarget(params: URLSearchParams): string | null {
     return `/bagua-master/administracion?vista=${view}`;
   if (params.get('accion') === 'entrega')
     return record
-      ? `/bagua-master/expedientes/predio/${record}?accion=entrega`
+      ? `/bagua-master/padron/predio/${record}?accion=entrega`
       : '/bagua-master/servicios?registrar=1';
-  if (record) return `/bagua-master/expedientes/predio/${record}${keep(['unidad'])}`;
-  return `/bagua-master/expedientes${keep(['q'])}`;
+  if (record) return `/bagua-master/padron/predio/${record}${keep(['unidad'])}`;
+  return `/bagua-master/padron${keep(['q'])}`;
 }

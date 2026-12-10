@@ -31,6 +31,7 @@ export function ExploreViews({
         <button
           key={value}
           type="button"
+          data-testid={value === 'rutas' ? 'bm-rutas-boton' : undefined}
           aria-pressed={view === value}
           onClick={() => choose(value)}
         >

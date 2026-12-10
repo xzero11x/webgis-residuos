@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api';
 
 export interface QueuedItem {
   id: string;
+  owner?: string;
   path: string;
   body: unknown;
   /** Texto para la persona: «Paso por Jr. Arica · 07:42». */
@@ -84,27 +85,30 @@ export function isOffline(error: unknown) {
 
 let running: Promise<void> | null = null;
 /** Envía la cola en orden. Se detiene al primer corte de conexión; un rechazo (4xx) se aparta. */
-export function flush(send: (path: string, body: unknown) => Promise<unknown>) {
+export function flush(send: (path: string, body: unknown) => Promise<unknown>, owner?: string) {
   if (running) return running;
   running = (async () => {
     write({ ...state, enviando: true });
     try {
-      while (state.pendientes.length) {
-        const item = state.pendientes[0]!;
+      while (true) {
+        const item = state.pendientes.find((entry) => entry.owner === owner);
+        if (!item) break;
         try {
           await send(item.path, item.body);
-          write({ ...state, pendientes: state.pendientes.slice(1) });
+          write({ ...state, pendientes: state.pendientes.filter((entry) => entry.id !== item.id) });
         } catch (error) {
           if (isOffline(error)) {
             write({
               ...state,
-              pendientes: [{ ...item, intentos: item.intentos + 1 }, ...state.pendientes.slice(1)],
+              pendientes: state.pendientes.map((entry) =>
+                entry.id === item.id ? { ...entry, intentos: entry.intentos + 1 } : entry,
+              ),
             });
             break;
           }
           write({
             ...state,
-            pendientes: state.pendientes.slice(1),
+            pendientes: state.pendientes.filter((entry) => entry.id !== item.id),
             rechazados: [
               ...state.rechazados,
               {
@@ -124,11 +128,12 @@ export function flush(send: (path: string, body: unknown) => Promise<unknown>) {
 }
 
 /** Estado de la cola y reintento automático: al volver la señal y cada 30 s mientras haya pendientes. */
-export function useQueue(send: (path: string, body: unknown) => Promise<unknown>) {
+export function useQueue(send: (path: string, body: unknown) => Promise<unknown>, owner?: string) {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const pending = current.pendientes.length;
+  const pendientes = current.pendientes.filter((item) => item.owner === owner);
+  const pending = pendientes.length;
   useEffect(() => {
-    const retry = () => void flush(send);
+    const retry = () => void flush(send, owner);
     window.addEventListener('online', retry);
     const timer = pending ? window.setInterval(retry, 30_000) : undefined;
     if (pending && navigator.onLine) retry();
@@ -136,6 +141,10 @@ export function useQueue(send: (path: string, body: unknown) => Promise<unknown>
       window.removeEventListener('online', retry);
       if (timer) window.clearInterval(timer);
     };
-  }, [pending, send]);
-  return current;
+  }, [pending, send, owner]);
+  return {
+    ...current,
+    pendientes,
+    rechazados: current.rechazados.filter((item) => item.owner === owner),
+  };
 }

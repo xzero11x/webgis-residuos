@@ -6,10 +6,10 @@ import { management, showDay, type User } from '@/features/gestion/api';
 import { SERVICIO_NOMBRE, daysText, limaToday, shortName, type Servicio } from './tipos';
 
 // Programación de las rutas: días, horario, vehículo y sectores. Cambiarla exige un motivo y la
-// fecha desde la que rige, y puede publicar el aviso al vecino en el mismo paso. Los puntos de
+// fecha desde la que rige, y puede publicar el aviso del cambio en el mismo paso. Los puntos de
 // control se corren con el nuevo horario. Nada se borra: queda el historial de cambios.
 
-interface Programa {
+export interface Programa {
   id: string;
   ruta: string;
   rutaNombre: string;
@@ -20,6 +20,7 @@ interface Programa {
   horaInicio: string;
   horaFin: string;
   sectores: string[];
+  suspendida?: boolean;
   vehiculo: string;
   vehiculoPlaca: string | null;
   operador: string;
@@ -28,16 +29,12 @@ interface Programa {
     id: string;
     motivo: string;
     desde: string;
+    hasta?: string | null;
     creadoEn: string;
     usuario: string | null;
     anterior: Record<string, unknown>;
     nuevo: Record<string, unknown>;
   }[];
-}
-interface Vehiculo {
-  placa: string;
-  descripcion: string;
-  activo: boolean;
 }
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const FIELD: Record<string, string> = {
@@ -63,21 +60,14 @@ function changes(a: Record<string, unknown>, b: Record<string, unknown>) {
     });
 }
 
-export function Programacion({ user }: { user: User }) {
+export function Programacion({ user, ids }: { user: User; ids?: string[] }) {
   const client = useQueryClient();
-  const admin = user.rol === 'administrador' && !usesCloudflareSession;
+  const admin = user.rol !== 'consulta' && user.rol !== 'operario' && !usesCloudflareSession;
   const [editing, setEditing] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['gestion', 'programaciones'],
     queryFn: ({ signal }) =>
       management<{ items: Programa[] }>('/programaciones', 'GET', undefined, signal),
-  });
-  const vehicles = useQuery({
-    queryKey: ['gestion', 'vehiculos'],
-    queryFn: ({ signal }) =>
-      management<{ items: Vehiculo[] }>('/vehiculos', 'GET', undefined, signal),
-    staleTime: 300_000,
-    enabled: admin,
   });
   return (
     <div className="op-programacion" data-testid="op-programacion">
@@ -86,65 +76,65 @@ export function Programacion({ user }: { user: User }) {
           <h3>Programación de las rutas</h3>
           <p>
             {usesCloudflareSession
-              ? 'Días, horarios y puntos de control de las rutas de ensayo.'
-              : `Lo que se cambia aquí llega a la consulta del vecino, a la ruta del chofer y al tablero.${admin ? '' : ' Solo administración puede cambiarla.'}`}
+              ? 'Días y turnos de la ruta.'
+              : `Los cambios se reflejan en el calendario, el mapa y la jornada de campo.${admin ? '' : ' Tu perfil es de consulta.'}`}
           </p>
         </div>
       </div>
       {query.isPending && <div className="pr-skeleton" style={{ height: 240 }} />}
       {query.isError && <p role="alert">No se pudo cargar la programación.</p>}
       <ul className="op-prog-lista">
-        {query.data?.items.map((p) => (
-          <li key={p.id} style={{ borderLeftColor: p.color }}>
-            <div className="op-prog-cabeza">
-              <div>
-                <strong>{shortName(p.nombre)}</strong>
-                <span>
-                  {SERVICIO_NOMBRE[p.servicio]} · {daysText(p.dias)} · {p.horaInicio}–{p.horaFin}
-                </span>
-                <span>
-                  {p.vehiculo} · {p.operador}
-                  {p.sectores.length ? ` · ${p.sectores.join(', ')}` : ''} · {p.puntos} puntos de
-                  control
-                </span>
+        {query.data?.items
+          .filter((p) => !ids || ids.includes(p.id))
+          .map((p) => (
+            <li key={p.id} style={{ borderLeftColor: p.color }}>
+              <div className="op-prog-cabeza">
+                <div>
+                  <strong>{shortName(p.nombre)}</strong>
+                  <span>
+                    {SERVICIO_NOMBRE[p.servicio]} · {daysText(p.dias)} · {p.horaInicio}–{p.horaFin}
+                  </span>
+                  <span>{p.sectores.join(' · ')}</span>
+                </div>
+                {admin && editing !== p.id && (
+                  <Button size="sm" variant="outline" onClick={() => setEditing(p.id)}>
+                    Cambiar programación
+                  </Button>
+                )}
               </div>
-              {admin && editing !== p.id && (
-                <Button size="sm" variant="outline" onClick={() => setEditing(p.id)}>
-                  Cambiar
-                </Button>
+              {editing === p.id && (
+                <ChangeForm
+                  program={p}
+                  onCancel={() => setEditing(null)}
+                  onSaved={() => {
+                    setEditing(null);
+                    void client.invalidateQueries({ queryKey: ['gestion'] });
+                    void client.invalidateQueries({ queryKey: ['bagua-master'] });
+                  }}
+                />
               )}
-            </div>
-            {editing === p.id && (
-              <ChangeForm
-                program={p}
-                vehicles={vehicles.data?.items ?? []}
-                onCancel={() => setEditing(null)}
-                onSaved={() => {
-                  setEditing(null);
-                  void client.invalidateQueries({ queryKey: ['gestion', 'programaciones'] });
-                  void client.invalidateQueries({ queryKey: ['gestion', 'avisos'] });
-                }}
-              />
-            )}
-            {p.cambios.length > 0 && (
-              <details className="op-prog-historial">
-                <summary>Historial de cambios ({p.cambios.length})</summary>
-                <ul>
-                  {p.cambios.map((c) => (
-                    <li key={c.id}>
-                      <strong>Desde {showDay(c.desde)}</strong> ·{' '}
-                      {changes(c.anterior, c.nuevo).join(' · ')}
-                      <br />
-                      <small>
-                        {c.motivo} {c.usuario ? `· ${c.usuario.split(' · ')[0]}` : ''}
-                      </small>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </li>
-        ))}
+              {p.cambios.length > 0 && (
+                <details className="op-prog-historial">
+                  <summary>Historial de cambios ({p.cambios.length})</summary>
+                  <ul>
+                    {p.cambios.map((c) => (
+                      <li key={c.id}>
+                        <strong>
+                          Desde {showDay(c.desde)}
+                          {c.hasta ? ` hasta ${showDay(c.hasta)}` : ''}
+                        </strong>{' '}
+                        · {changes(c.anterior, c.nuevo).join(' · ')}
+                        <br />
+                        <small>
+                          {c.motivo} {c.usuario ? `· ${c.usuario.split(' · ')[0]}` : ''}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </li>
+          ))}
       </ul>
     </div>
   );
@@ -152,19 +142,17 @@ export function Programacion({ user }: { user: User }) {
 
 function ChangeForm({
   program,
-  vehicles,
   onCancel,
   onSaved,
 }: {
   program: Programa;
-  vehicles: Vehiculo[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [dias, setDias] = useState<number[]>(program.dias);
   const [inicio, setInicio] = useState(program.horaInicio);
   const [fin, setFin] = useState(program.horaFin);
-  const [placa, setPlaca] = useState(program.vehiculoPlaca ?? '');
+  const [temporary, setTemporary] = useState(false);
   const [notify, setNotify] = useState(true);
   const save = useMutation({
     mutationFn: (body: unknown) => management(`/programaciones/${program.id}`, 'PUT', body),
@@ -178,21 +166,21 @@ function ChangeForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const vehicle = vehicles.find((v) => v.placa === placa);
     const desde = String(form.get('desde'));
     save.mutate({
       dias: [...dias].sort((a, b) => a - b),
       horaInicio: inicio,
       horaFin: fin,
-      vehiculo: vehicle?.descripcion ?? program.vehiculo,
-      vehiculoPlaca: placa || null,
-      operador: String(form.get('operador')).trim(),
+      vehiculo: program.vehiculo,
+      vehiculoPlaca: program.vehiculoPlaca,
+      operador: program.operador,
       sectores: String(form.get('sectores'))
         .split(',')
         .map((s) => s.trim())
         .filter((s) => s.length >= 2),
       motivo: String(form.get('motivo')).trim(),
       desde,
+      hasta: temporary ? String(form.get('hasta')) : null,
       aviso:
         notify && scheduleChanged
           ? {
@@ -243,16 +231,14 @@ function ChangeForm({
           />
         </label>
         <label>
-          Vehículo
-          <select className="pr-field" value={placa} onChange={(e) => setPlaca(e.target.value)}>
-            <option value="">{program.vehiculo}</option>
-            {vehicles
-              .filter((v) => v.activo)
-              .map((v) => (
-                <option key={v.placa} value={v.placa}>
-                  {v.descripcion}
-                </option>
-              ))}
+          Tipo de cambio
+          <select
+            className="pr-field"
+            value={temporary ? 'temporal' : 'permanente'}
+            onChange={(e) => setTemporary(e.target.value === 'temporal')}
+          >
+            <option value="permanente">Permanente</option>
+            <option value="temporal">Excepcional</option>
           </select>
         </label>
         <label>
@@ -265,16 +251,13 @@ function ChangeForm({
             required
           />
         </label>
+        {temporary && (
+          <label>
+            Hasta, inclusive
+            <input className="pr-field" type="date" name="hasta" required />
+          </label>
+        )}
       </div>
-      <label>
-        Operador
-        <input
-          className="pr-field"
-          name="operador"
-          defaultValue={program.operador}
-          maxLength={120}
-        />
-      </label>
       <label>
         Sectores (separados por comas)
         <input className="pr-field" name="sectores" defaultValue={program.sectores.join(', ')} />
@@ -286,7 +269,7 @@ function ChangeForm({
       {scheduleChanged && (
         <label className="op-check-linea">
           <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-          Publicar el aviso del nuevo horario para los vecinos (tres semanas)
+          Mostrar un aviso interno del nuevo horario
         </label>
       )}
       {save.isError && (

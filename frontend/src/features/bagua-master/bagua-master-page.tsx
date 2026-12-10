@@ -6,7 +6,6 @@ import { Navigate, useMatch, useSearchParams, type SetURLSearchParams } from 're
 import { FichaPersona, FichaPredio } from './components/ficha-lugar';
 import { management } from '@/features/gestion/api';
 import { SpatialReview } from './components/spatial-review';
-import { ExploreWelcome } from '@/features/product/welcome';
 import { legacyWorkTarget } from '@/features/product/legacy';
 import { useWorkspace, workInset } from '@/features/product/workspace/workspace-context';
 import '@/features/gestion/gestion.css';
@@ -15,21 +14,17 @@ import './bagua-master.css';
 import { MapControls } from './components/map-controls';
 import { InfoPanel } from './components/info-panel';
 import { RoutesPanel } from './components/routes-panel';
-import { StylePicker } from './components/style-picker';
 import { CorrectionsPanel, DrawBar } from './components/map-corrections';
 import { useCanEditMap, useMapCorrections } from './hooks/use-map-corrections';
-import { OVERTURE_VERSION } from './config';
 import {
   useBaguaMasterRouteMap,
   useBaguaMasterComplement,
-  useBaguaMasterHeights,
   useInfrastructure,
   useBaguaMasterRoutes,
-  useBaguaMasterSummary,
 } from './hooks/use-bagua-master';
-import { DEFAULT_THEME, type MapTheme } from './map/themes';
+import { DEFAULT_THEME } from './map/themes';
 import { BaguaMasterMap } from './map/bagua-master-map';
-import type { BaguaMasterTable, LngLat, MapDrawing, MapView, Selection } from './types';
+import type { BaguaMasterTable, LngLat, MapDrawing, Selection } from './types';
 
 const NO_PARAMS = new URLSearchParams();
 const ignoreParams: SetURLSearchParams = () => {};
@@ -39,7 +34,7 @@ const ignoreParams: SetURLSearchParams = () => {};
 // de los paneles de las demás secciones: entonces solo atiende el URL cuando se está en Explorar.
 export function BaguaMasterPage() {
   const workspace = useWorkspace();
-  const onIndex = !!useMatch({ path: '/bagua-master', end: true });
+  const onIndex = !!useMatch({ path: '/bagua-master/mapa', end: true });
   const exploring = !workspace.persistent || onIndex;
   const [urlParams, setUrlParams] = useSearchParams();
   const searchParams = exploring ? urlParams : NO_PARAMS;
@@ -68,23 +63,13 @@ export function BaguaMasterPage() {
     [shareMap],
   );
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [theme, setTheme] = useState<MapTheme>(DEFAULT_THEME);
-  const [view, setView] = useState<MapView>('2d');
-  const mode3d = view !== '2d';
   const [correctionsOn, setCorrectionsOn] = useState(false);
   const [drawing, setDrawing] = useState<MapDrawing | null>(null);
   const corrections = useMapCorrections();
   const canEdit = useCanEditMap();
-  const [showSimulated, setShowSimulated] = useState(false);
   const [failed, setFailed] = useState(false);
   const [routesOn, setRoutesOn] = useState(searchParams.get('explorar') === 'rutas');
   const [routeCode, setRouteCode] = useState('');
-  const summary = useBaguaMasterSummary();
-  const heights =
-    (summary.data?.alturas.conAltura ?? 0) +
-    (summary.data?.alturas.conEstimacion ?? 0) +
-    (summary.data?.alturas.conSimulacion ?? 0);
-  const heightMap = useBaguaMasterHeights(mode3d);
   const complementMap = useBaguaMasterComplement(true);
   const infrastructure = useInfrastructure();
   // Las rutas se piden solo al activarlas: abrir BAGUA MASTER no cuesta nada extra.
@@ -246,9 +231,6 @@ export function BaguaMasterPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [drawing]);
-  const relocated = new Set(
-    (corrections.data?.lugaresMovidos.features ?? []).map((f) => String(f.properties?.id)),
-  );
 
   if (legacy) return <Navigate to={legacy} replace />;
 
@@ -258,10 +240,9 @@ export function BaguaMasterPage() {
         <section className="bm-stage" aria-label="Mapa urbano de Bagua">
           <BaguaMasterMap
             selection={selection}
-            view={view}
-            theme={theme}
-            heights={heightMap.data}
-            showSimulated={showSimulated}
+            view="2d"
+            theme={DEFAULT_THEME}
+            showSimulated={false}
             complement={complementMap.data}
             corrections={corrections.data}
             infrastructure={infrastructure.data}
@@ -275,72 +256,20 @@ export function BaguaMasterPage() {
           />
           <MapControls
             map={map}
-            view={view}
-            heightsAvailable={heights}
-            routesOn={routesOn}
             canEdit={canEdit}
             correctionsOn={correctionsOn}
-            onView={setView}
-            onToggleRoutes={toggleRoutes}
             onToggleCorrections={() => {
               setCorrectionsOn((on) => !on);
               setDrawing(null);
               setSelection(null);
             }}
           />
-          <StylePicker theme={theme} onChange={setTheme} />
           {exploring && (
             <ExploreViews
               routesOn={routesOn}
               onRoutes={toggleRoutes}
               onExplore={() => setSelection(null)}
             />
-          )}
-          <p className="bm-badge" data-testid="bm-version">
-            Overture Maps {summary.data?.version?.overture ?? OVERTURE_VERSION}
-          </p>
-          {mode3d && (
-            <details className="bm-height-notice" open={heightMap.isError || undefined}>
-              <summary>
-                {view === '3d' ? 'Vista 3D libre' : 'Vista 2.5D'} · origen de las alturas
-              </summary>
-              {view === '3d' && (
-                <span className="bm-height-observed">
-                  Gira e inclina con clic derecho o Ctrl + arrastrar; en pantalla táctil, con dos
-                  dedos.
-                </span>
-              )}
-              {heightMap.isError ? (
-                <>
-                  No se pudieron cargar las alturas.{' '}
-                  <button type="button" onClick={() => void heightMap.refetch()}>
-                    Reintentar
-                  </button>
-                </>
-              ) : heightMap.isLoading ? (
-                'Cargando alturas…'
-              ) : (
-                <>
-                  {(summary.data?.alturas.fuentesEstimacion ?? []).map((source) => (
-                    <span className="bm-height-observed" key={source.fuente}>
-                      {source.fuente.includes('Google') ? 'Google' : source.fuente} {source.anio}:{' '}
-                      {source.total.toLocaleString('es-PE')}
-                    </span>
-                  ))}
-                  <label className="bm-height-simulated">
-                    <input
-                      type="checkbox"
-                      checked={showSimulated}
-                      onChange={(event) => setShowSimulated(event.target.checked)}
-                    />
-                    Mostrar simuladas:{' '}
-                    {summary.data?.alturas.conSimulacion?.toLocaleString('es-PE')}
-                  </label>
-                  Simuladas = modelo visual, no alturas observadas. Selecciona un edificio para ver
-                  su origen.
-                </>
-              )}
-            </details>
           )}
           {failed && (
             <div className="bm-failure" role="alert">
@@ -394,19 +323,13 @@ export function BaguaMasterPage() {
               selection={selection}
               onClose={() => setSelection(null)}
               canEdit={canEdit}
-              relocated={selection.tabla === 'lugar' && relocated.has(selection.id)}
               onMove={(nombre) =>
                 setDrawing({ tipo: 'mover', elementoId: selection.id, nombre, punto: null })
               }
             />
           )}
         </section>
-        {exploring &&
-          !administrativeId &&
-          !personId &&
-          !selection &&
-          !routesOn &&
-          !correctionsOn && <ExploreWelcome />}
+
         {administrativeId && searchParams.get('unidad') && !spatialReview && (
           <UnitReference predio={administrativeId} id={searchParams.get('unidad')!} />
         )}
@@ -470,10 +393,10 @@ export function BaguaMasterPage() {
             id={personId}
             map={map}
             onClose={clearAdministrative}
-            onPredio={(id) =>
+            onPredio={(id, back = true) =>
               setSearchParams((previous) => {
                 const next = new URLSearchParams(previous);
-                next.set('desde_persona', next.get('persona') ?? '');
+                if (back) next.set('desde_persona', next.get('persona') ?? '');
                 next.delete('persona');
                 next.set('predio', id);
                 next.delete('unidad');

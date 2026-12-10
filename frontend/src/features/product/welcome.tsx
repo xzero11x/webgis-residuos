@@ -84,7 +84,7 @@ export function ExploreWelcome() {
           </Link>
         </li>
         <li>
-          <Link to="/bagua-master/expedientes">
+          <Link to="/bagua-master/padron">
             <strong>Consultar expedientes</strong>
             <span>
               <FolderOpen size={14} aria-hidden="true" />
@@ -92,7 +92,7 @@ export function ExploreWelcome() {
           </Link>
         </li>
         <li>
-          <Link to="/bagua-master?explorar=rutas">
+          <Link to="/bagua-master/mapa?explorar=rutas">
             <strong>Ver rutas y horarios</strong>
             <span>
               <Route size={14} aria-hidden="true" />

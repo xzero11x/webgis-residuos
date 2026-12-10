@@ -21,6 +21,9 @@ solo un resumen descriptivo y `docs/archive/` es historia.
 
 - Un solo producto: **BAGUA MASTER** (`/bagua-master`). El visor municipal histórico de `/` está
   retirado y `/` lleva a BAGUA MASTER.
+- **Uso interno exclusivo de la Gerencia de Gestión Ambiental:** acceso para su personal
+  autorizado. El personal de campo usa el QR para identificar predios y registrar visitas.
+  El portal ciudadano y el acceso directo para vecinos están fuera del alcance.
 - **Avanzar sin esperar información oficial:** lo que la Gerencia aún no entregó se simula de forma
   realista y coherente con el Bagua real, bajo la fuente sintética, para reemplazarlo después sin
   cambiar la interfaz. No se bloquea una función por falta de datos.

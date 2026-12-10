@@ -52,9 +52,9 @@ const visit = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('Visitas de recolección', () => {
-  it('una entrega lleva materiales; no entregó o ausente, ninguno', () => {
+  it('una entrega puede quedar sin pesaje ni materiales anotados', () => {
     expect(visitInput.safeParse(visit()).success).toBe(true);
-    expect(visitInput.safeParse(visit({ entregas: [] })).success).toBe(false);
+    expect(visitInput.safeParse(visit({ entregas: [] })).success).toBe(true);
     expect(visitInput.safeParse(visit({ resultado: 'ausente' })).success).toBe(false);
     expect(visitInput.safeParse(visit({ resultado: 'no_entrego', entregas: [] })).success).toBe(
       true,
@@ -87,7 +87,18 @@ describe('Visitas de recolección', () => {
 
   it('la misma clave no crea una segunda visita (reintentos sin conexión)', async () => {
     const { app, query } = setup('registro', (sql) =>
-      sql.includes('WHERE clave=$1') ? [{ id: 'existente' }] : [],
+      sql.includes('WHERE clave=$1')
+        ? [
+            {
+              id: 'existente',
+              responsable_id: userId,
+              participacion_id: partId,
+              fecha: '2026-11-20',
+              resultado: 'entrego',
+              origen: 'lista',
+            },
+          ]
+        : [],
     );
     const res = await request(app).post('/visitas').send(visit());
     expect(res.status).toBe(200);

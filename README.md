@@ -1,18 +1,10 @@
 # WEBGIS BAGUA
 
-**BAGUA MASTER** es el producto central de gestión territorial y operativa municipal.
-Abrir [mapa de trabajo](http://localhost:8080/bagua-master). El visor de `/` es
-legado independiente; su DEMO no define el padrón administrativo actual.
+**BAGUA MASTER** es el espacio de trabajo interno de la Gerencia de Gestión Ambiental.
+Abrir [WEBGIS BAGUA local](http://localhost:8080/bagua-master).
 
 [Producto](PRODUCT.md) · [Estado y evidencia](docs/avance-verificado.md) ·
-[Interacción](docs/archive/VISION_ENTORNO_GEOGRAFICO_INTEGRADO.md) ·
-[Gestión: uso y contratos](docs/gestion-bagua-master.md).
-Para agentes: [AGENTS.md](AGENTS.md), con consulta documental según la tarea.
-
-Este README contrasta comandos y rutas con el repositorio al 17/11/2026; no vuelve
-a certificar pruebas anteriores. La gestión usa API/PostgreSQL y autenticación con
-perfiles de ensayo; los registros administrativos disponibles son sintéticos.
-No se acredita entrega oficial de Rentas ni aceptación institucional.
+[Acuerdos del repositorio](AGENTS.md).
 
 ## Abrir y probar BAGUA MASTER
 
@@ -32,20 +24,26 @@ Compose ya iniciado, recrear el backend como indica esa guía. Las plantillas
 bloquean las escrituras sintéticas por defecto. Con la copia habilitada:
 
 ```sh
-npm run gestion:usuario
+npm run gestion:usuario -- --usuario=mvp-admin --rol=administrador
 npm run gestion:seed
 ```
 
-Abrir [BAGUA MASTER](http://localhost:8080/bagua-master) y pulsar **Ingresar**.
-Tras autenticar, **Registros** abre el padrón; el inicio contextual ofrece tareas y
-**Herramientas** reúne opciones según perfil. Buscar un predio de prueba, abrir su
-ficha y consultar personas, unidades, servicios y actividad autorizados. La ficha
-completa y los formularios se amplían dentro del mismo mapa. Un registro sin
-ubicación sigue consultable y no recibe un marcador inventado.
-Las contraseñas se guardan en artifacts/accesos-locales, fuera de Git. La muestra
-nueva es sintética y separada del primer mapa. La cartografía requiere las PMTiles
-y recursos locales existentes, según [puesta en marcha](docs/puesta-en-marcha-2026-11-03.md).
-El seed administrativo no descarga ni reconstruye cartografía.
+Inicia sesión con el usuario y la contraseña guardados en
+`artifacts/accesos-locales/mvp-admin.txt`. La cuenta local se crea una sola vez y
+el comando conserva la contraseña si el usuario ya existe. El formato admite
+usuarios de cuatro caracteres como mínimo, sin espacios, y contraseñas de seis
+caracteres o más. El aprovisionamiento genera una contraseña larga por defecto.
+`--corta` genera seis caracteres para un ensayo local. Mantén
+`BAGUA_ACCESO_LIBRE=false` para probar la separación real por roles.
+
+La oficina y Gerencia entran a **Servicios** y tienen **Padrón**, **Mapa** y
+**Resultados**. El operario entra a **Mi jornada**. Administración técnica gestiona
+cuentas, roles, catálogos y auditoría desde el menú de cuenta. El QR abre la misma
+visita de campo por detrás de la sesión.
+
+La cartografía requiere las PMTiles y recursos locales existentes, según la
+[puesta en marcha](docs/puesta-en-marcha-2026-11-03.md). El seed administrativo
+no descarga ni reconstruye cartografía.
 
 Para recorrer la muestra curada de vivienda, bodega, personas, unidades y entregas,
 en la copia local/test habilitada ejecutar:
@@ -90,31 +88,31 @@ es provisional; el modelo funcional seguirá ajustándose con la Gerencia. Las r
 
 </details>
 
-| Dirección                                      | Contenido                                             |
-| ---------------------------------------------- | ----------------------------------------------------- |
-| http://localhost:8080                          | Visor municipal histórico (si está habilitado)        |
-| http://localhost:8080/sistema                  | Estado de API y PostGIS                               |
-| http://localhost:8080/api/health               | Disponibilidad del proceso                            |
-| http://localhost:8080/api/ready                | Conexión con PostgreSQL/PostGIS                       |
-| http://localhost:8080/api/docs/                | Swagger y endpoints funcionales                       |
-| http://localhost:8080/bagua-master             | BAGUA MASTER: mapa de trabajo y gestión               |
-| http://localhost:8080/bagua-master/gestion     | Enlace compatible que redirige al espacio equivalente |
-| http://localhost:8080/bagua-master/expedientes | Expedientes de predios, personas y unidades           |
-| http://localhost:8080/bagua-master/servicios   | Servicios, participaciones y registro de entregas     |
-| http://localhost:8080/bagua-master/resultados  | Entregas registradas por periodo, servicio y material |
+| Dirección                                         | Contenido                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| http://localhost:8080                             | Visor municipal histórico (si está habilitado)             |
+| http://localhost:8080/sistema                     | Estado de API y PostGIS                                    |
+| http://localhost:8080/api/health                  | Disponibilidad del proceso                                 |
+| http://localhost:8080/api/ready                   | Conexión con PostgreSQL/PostGIS                            |
+| http://localhost:8080/api/docs/                   | Swagger y endpoints funcionales                            |
+| http://localhost:8080/bagua-master                | Entrada por rol                                            |
+| http://localhost:8080/bagua-master/servicios      | Programación, suspensiones y programas selectivos          |
+| http://localhost:8080/bagua-master/padron         | Directorio, expedientes, importación y revisiones de campo |
+| http://localhost:8080/bagua-master/mapa           | Mapa de Bagua y consulta de horarios por ubicación         |
+| http://localhost:8080/bagua-master/campo          | Jornada de campo y registro por lista o QR                 |
+| http://localhost:8080/bagua-master/resultados     | Resultados por programa, periodo y sector                  |
+| http://localhost:8080/bagua-master/administracion | Cuentas, catálogos y auditoría                             |
 
 ## BAGUA MASTER
 
-Producto base actual en `/bagua-master`, con cartografía Overture `2026-09-23.1`,
-PMTiles propias, rutas documentales DWG y gestión administrativa separada. Búsqueda,
-fichas y operaciones se integran en el mapa sin sidebar permanente. El histórico
-permanece independiente. Las alturas derivadas conservan su procedencia y las
-simuladas requieren elección explícita.
-[Cartografía](docs/bagua-master.md) · [Alturas](docs/alturas-estimadas.md) · [Edificaciones complementarias](docs/edificaciones-complementarias.md) ·
+El MVP corre en Docker con PostgreSQL/PostGIS, teselas PMTiles de Overture y
+las rutas documentales DWG. El mapa y los expedientes se conectan mediante la
+búsqueda universal. Las fuentes originales quedan disponibles para reproducir
+la cartografía.
 
+- [Cartografía](docs/bagua-master.md)
 - [Coherencia interna del mapa](docs/coherencia-interna.md)
-- [Operación del servicio de residuos](docs/operacion-servicio.md)
-  [Avance técnico](docs/avance-verificado.md).
+- [Avance técnico](docs/avance-verificado.md)
 
 ## Rutas municipales del visor histórico — reproducción técnica
 
@@ -205,7 +203,11 @@ Solo Nginx publica el puerto 8080 en loopback. PostgreSQL permanece en una red
 privada accesible por el backend. `setup:env` genera credenciales locales y conserva
 los archivos existentes; los `.env` están excluidos de Git.
 
-## Cloudflare Workers en desarrollo local
+## Presentación anterior en Cloudflare Workers
+
+La verificación del MVP se realiza contra Docker/PostGIS. Los comandos siguientes
+corresponden a la presentación anterior. Roles, programación por vigencia y
+resultados del MVP requieren validar la adaptación a D1 antes de publicar esta revisión.
 
 El perfil local permite probar el frontend, teselas, glifos y geometrías de las rutas
 documentales sobre D1. La presentación privada añade sesión, expedientes, servicios,

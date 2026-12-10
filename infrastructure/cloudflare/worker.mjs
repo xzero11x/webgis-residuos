@@ -4,6 +4,7 @@ import { previewMapPaths, servePreviewMap } from './preview-map.mjs';
 import { fieldRegister, fieldSnapshot } from './gestion/field.mjs';
 import { serveQr } from './gestion/qr.mjs';
 import { serveSnapshot } from './snapshots.mjs';
+import { schedulesAt, schedulesView } from './gestion/mvp-schedules.mjs';
 
 const tiles = '/api/bagua-master/teselas/bagua-master.pmtiles';
 const fonts = '/api/bagua-master/fuentes/';
@@ -81,8 +82,11 @@ async function dispatch(request, env, actor) {
   if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
   if (pathname === '/api/gestion' || pathname.startsWith('/api/gestion/')) {
     if (request.method === 'GET' && actor && env.BAGUA_DEPLOYMENT === 'test') {
-      if (pathname === '/api/gestion/programaciones')
-        return serveSnapshot(request, data, 'operacion/programaciones');
+      if (
+        pathname === '/api/gestion/programaciones' ||
+        pathname === '/api/gestion/programaciones/proxima'
+      )
+        return schedulesView(request, env, pathname.endsWith('/proxima') ? 'next' : 'management');
       if (pathname === '/api/gestion/campo') {
         const query = new URL(request.url).searchParams;
         const servicio = query.get('servicio');
@@ -124,6 +128,19 @@ async function dispatch(request, env, actor) {
   }
   if (request.method === 'GET' && previewMapPaths.has(pathname)) {
     return servePreviewMap(pathname, request, data);
+  }
+  if (actor && request.method === 'GET' && env.BAGUA_DEPLOYMENT === 'test') {
+    if (pathname === '/api/bagua-master/servicio/programacion')
+      return schedulesView(request, env, 'map');
+    if (pathname === '/api/bagua-master/servicio/consulta') {
+      const q = new URL(request.url).searchParams;
+      if (!q.has('lon') || !q.has('lat')) return apiError(400, 'INVALID_POINT');
+      const servicios = await schedulesAt(request, env, [
+        Number(q.get('lon')),
+        Number(q.get('lat')),
+      ]);
+      return servicios ? Response.json({ servicios }) : apiError(400, 'INVALID_POINT');
+    }
   }
   return apiError(503, 'API_NOT_CONFIGURED');
 }

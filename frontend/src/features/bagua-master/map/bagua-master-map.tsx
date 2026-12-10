@@ -76,8 +76,17 @@ function pickAt(map: MapLibreMap, point: PointLike): Selection | null {
   const layers = SELECTABLE_LAYERS.filter((s) => map.getLayer(s.layer));
   const features = map.queryRenderedFeatures(point, { layers: layers.map((s) => s.layer) });
   for (const candidate of layers) {
-    const id = features.find((f) => f.layer.id === candidate.layer)?.properties?.id;
-    if (typeof id === 'string') return { tabla: candidate.tabla, id };
+    const hit = features.find((f) => f.layer.id === candidate.layer);
+    const id = hit?.properties?.id;
+    if (hit && typeof id === 'string') {
+      const name = hit.properties.name ?? hit.properties.nombre;
+      return {
+        tabla: candidate.tabla,
+        id,
+        point: map.unproject(point).toArray(),
+        name: typeof name === 'string' ? name : undefined,
+      };
+    }
   }
   return null;
 }

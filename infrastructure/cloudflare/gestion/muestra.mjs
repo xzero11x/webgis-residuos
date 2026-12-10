@@ -45,6 +45,32 @@ export async function predioActivity(database, id) {
   return { asignaciones, participaciones, entregas };
 }
 
+export async function listParticipants(database, url) {
+  const parsed = z
+    .object({
+      servicio: z.enum(['organicos', 'reciclables']),
+      q: z.string().trim().max(120).default(''),
+    })
+    .strict()
+    .safeParse(Object.fromEntries(url.searchParams));
+  if (!parsed.success) return failure(400, 'INVALID_INPUT', 'Revisa el programa y la búsqueda.');
+  const { servicio, q } = parsed.data;
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const term = q.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const { results } = await database
+    .prepare(
+      `SELECT a.id,p.id AS predioId,a.codigo_padron AS codigo,p.direccion,p.sector
+     FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id AND p.archivado=0
+     JOIN catalogo c ON c.id=a.servicio_id AND c.activo=1 AND c.codigo=?
+     WHERE a.desde<=? AND (a.hasta IS NULL OR a.hasta>=?)
+       AND (instr(p.busqueda,?)>0 OR instr(lower(coalesce(a.codigo_padron,'')),?)>0)
+     ORDER BY p.direccion,a.id LIMIT 100`,
+    )
+    .bind(`SIM-${servicio.toUpperCase()}`, date, date, term, term)
+    .all();
+  return json({ items: results });
+}
+
 export async function predioOperation(database, id, request, env) {
   if (!z.uuid().safeParse(id).success)
     return failure(400, 'INVALID_INPUT', 'Identificador de predio no válido.');

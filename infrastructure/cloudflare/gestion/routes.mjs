@@ -1,7 +1,7 @@
 import { failure, fixtureBlocked, json, readInput, testGuard, unavailable } from './http.mjs';
 import { searchPredios, servePredios } from './predios.mjs';
-import { predioOperation, serviceActivity } from './muestra.mjs';
-import { operationalResults, resultVisits } from './results.mjs';
+import { listParticipants, predioOperation, serviceActivity } from './muestra.mjs';
+import { operationalResults, participationResults, resultVisits } from './results.mjs';
 import { readAudit } from './audit.mjs';
 import { addFieldVisit } from './field.mjs';
 import { serveQr } from './qr.mjs';
@@ -155,6 +155,10 @@ export async function serveManagement(request, env, actor) {
     return test ? resultVisits(database, url) : fixtureBlocked();
   if (readOnly && path === '/resultados/operacion')
     return test ? operationalResults(database) : fixtureBlocked();
+  if (readOnly && path === '/participantes')
+    return test ? listParticipants(database, url) : fixtureBlocked();
+  if (readOnly && path === '/resultados/participacion')
+    return test ? participationResults(database, url) : fixtureBlocked();
   const catalog = /^\/catalogos\/(configuracion|servicios|materiales)(?:\/([^/]+))?$/.exec(path);
   if (!catalog) return unavailable();
   if (actor.rol !== 'administrador')

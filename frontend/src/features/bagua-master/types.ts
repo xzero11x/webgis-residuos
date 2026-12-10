@@ -15,6 +15,8 @@ export type BaguaMasterTable =
 export interface Selection {
   tabla: BaguaMasterTable;
   id: string;
+  point?: [number, number];
+  name?: string;
 }
 
 export interface OvertureSource {

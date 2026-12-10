@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useMatch, useSearchParams, type SetURLSearchParams } from 'react-router-dom';
 import { FichaPersona, FichaPredio } from './components/ficha-lugar';
 import { management } from '@/features/gestion/api';
+import { usesCloudflareSession } from '@/config/env';
 import { SpatialReview } from './components/spatial-review';
 import { legacyWorkTarget } from '@/features/product/legacy';
 import { useWorkspace, workInset } from '@/features/product/workspace/workspace-context';
@@ -140,7 +141,7 @@ export function BaguaMasterPage() {
       setSelection(next);
       // Una casa con predio registrado abre directamente la ficha del predio: quién vive, cuándo
       // pasa el camión y qué hace; la ficha técnica del edificio queda para lo que no tiene predio.
-      if (next?.tabla !== 'edificio') return;
+      if (usesCloudflareSession || next?.tabla !== 'edificio') return;
       void management<{ items: { id: string }[] }>(
         `/espacial/edificios/${encodeURIComponent(next.id)}/predios`,
       )

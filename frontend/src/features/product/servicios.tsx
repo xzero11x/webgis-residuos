@@ -63,7 +63,7 @@ export function ServiciosMvp() {
             })
           | null;
       }>(`/programaciones/proxima?servicio=${mode?.type}`, 'GET', undefined, signal),
-    enabled: !!mode?.type && !id && !usesCloudflareSession,
+    enabled: !!mode?.type && !id,
   });
   const items = (programs.data?.items ?? []).filter((p) => !mode || modeFor(p) === mode);
   const route = items.find((p) => p.id === id);
@@ -277,16 +277,7 @@ export function ServiciosMvp() {
             ) : mode.type && view === 'participantes' ? (
               <Participants kind={mode.type} office={user} />
             ) : mode.type && view === 'actividad' ? (
-              usesCloudflareSession ? (
-                <Link
-                  className="mvp-action-link"
-                  to={`/bagua-master/resultados?servicio=${mode.type}&detalle=visitas`}
-                >
-                  Consultar las visitas del programa <ArrowRight size={16} />
-                </Link>
-              ) : (
-                <ResultadosParticipacion programContext={mode.type} />
-              )
+              <ResultadosParticipacion programContext={mode.type} />
             ) : (
               <ScheduleTable
                 rows={

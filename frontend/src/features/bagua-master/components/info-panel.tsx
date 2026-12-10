@@ -1,3 +1,4 @@
+import { usesCloudflareSession } from '@/config/env';
 import { useSession } from '@/features/product/use-session';
 import './ficha-lugar.css';
 import { useState } from 'react';
@@ -69,15 +70,18 @@ export function InfoPanel({
       management<{
         items: { id: string; codigo: string; direccion: string; archivado: boolean }[];
       }>(`/espacial/edificios/${encodeURIComponent(selection.id)}/predios`),
-    enabled: selection.tabla === 'edificio',
+    enabled: selection.tabla === 'edificio' && !usesCloudflareSession,
     retry: false,
     gcTime: 0,
   });
   const [collapsed, setCollapsed] = useState(false);
-  const query = useBaguaMasterElement(selection);
+  const query = useBaguaMasterElement(usesCloudflareSession ? null : selection);
   const element = query.data;
-  const schedulePoint =
-    element && SCHEDULE_TABLES.has(selection.tabla) ? representativePoint(element.geometria) : null;
+  const schedulePoint = usesCloudflareSession
+    ? (selection.point ?? null)
+    : element && SCHEDULE_TABLES.has(selection.tabla)
+      ? representativePoint(element.geometria)
+      : null;
   const schedule = useServiceAt(schedulePoint);
   const kind = TABLE_NAMES[selection.tabla];
   // Una vía sin `names.primary` en Overture se dice tal cual: el dato falta en la fuente.
@@ -89,7 +93,9 @@ export function InfoPanel({
       (unnamedRoad
         ? 'Calle sin nombre'
         : element.tipo?.replace(/_/g, ' ') || kind || 'Elemento del mapa')
-    : 'Cargando…';
+    : usesCloudflareSession
+      ? selection.name || kind || 'Ubicación elegida'
+      : 'Cargando…';
   return (
     <aside
       className={`bm-info ${collapsed ? 'is-collapsed' : ''}`}
@@ -122,6 +128,16 @@ export function InfoPanel({
       {!collapsed && (
         <div className="bm-info-body">
           {query.isError && <p role="alert">No se pudo cargar el elemento.</p>}
+          {usesCloudflareSession && schedulePoint && (
+            <section className="bm-recoleccion">
+              <h3>Recolección en esta ubicación</h3>
+              {schedule.isError ? (
+                <p role="alert">No se pudo consultar el horario.</p>
+              ) : (
+                <ServiceSchedule services={schedule.data?.servicios} loading={schedule.isPending} />
+              )}
+            </section>
+          )}
           {element && (
             <>
               {selection.tabla === 'edificio' && (

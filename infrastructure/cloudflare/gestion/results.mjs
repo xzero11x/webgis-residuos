@@ -103,3 +103,113 @@ export async function resultVisits(database, url) {
     .all();
   return json({ items: results.slice(0, 50), siguiente: results.length > 50 });
 }
+
+const participationFilter = z
+  .object({
+    servicio: z.enum(['organicos', 'reciclables']),
+    desde: z.iso.date(),
+    hasta: z.iso.date(),
+    sector: z.string().trim().max(120).optional(),
+    detalle: z
+      .enum([
+        'visitas',
+        'entrego',
+        'no_entrego',
+        'ausente',
+        'inscritos',
+        'participaron',
+        'sin-entrega',
+      ])
+      .optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    formato: z.literal('csv').optional(),
+  })
+  .strict();
+
+function csv(value) {
+  const s = String(value ?? '');
+  return `"${(/^[\s]*[=+@-]/.test(s) ? "'" : '') + s.replaceAll('"', '""')}"`;
+}
+
+export async function participationResults(database, url) {
+  const parsed = participationFilter.safeParse(Object.fromEntries(url.searchParams));
+  if (!parsed.success || parsed.data.desde > parsed.data.hasta)
+    return failure(400, 'INVALID_INPUT', 'Revisa el programa y las fechas.');
+  const { servicio, desde, hasta, sector = null, detalle, page, formato } = parsed.data;
+  const cte = `${dataCte},
+    filtro(codigo,sector) AS (VALUES (?,?)),
+    registros AS (
+      SELECT v.* FROM visitas v JOIN programas c ON c.id=v.servicio_id,filtro f
+      WHERE c.codigo=f.codigo AND (f.sector IS NULL OR coalesce(nullif(v.sector,''),'Sin sector')=f.sector)
+    ),
+    padron AS (
+      SELECT a.id,p.id AS predioId,p.codigo,p.direccion,a.codigo_padron AS codigoPadron,
+        coalesce(nullif(p.sector,''),'Sin sector') AS sector,
+        EXISTS (SELECT 1 FROM registros v WHERE v.participacion_id=a.id AND v.resultado='entrego') AS entrego
+      FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
+      JOIN programas c ON c.id=a.servicio_id,periodo d,filtro f
+      WHERE c.codigo=f.codigo AND a.desde<=d.hasta AND (a.hasta IS NULL OR a.hasta>=d.hasta)
+        AND (f.sector IS NULL OR coalesce(nullif(p.sector,''),'Sin sector')=f.sector)
+    )`;
+  const args = [desde, hasta, `SIM-${servicio.toUpperCase()}`, sector];
+  if (!detalle) {
+    const row = await database
+      .prepare(
+        `${cte}
+      SELECT (SELECT count(*) FROM padron) AS inscritos,
+        (SELECT count(*) FROM padron WHERE entrego) AS participaron,
+        count(*) AS visitas,count(*) FILTER(WHERE resultado='entrego') AS entrego,
+        count(*) FILTER(WHERE resultado='no_entrego') AS noEntrego,
+        count(*) FILTER(WHERE resultado='ausente') AS ausente,
+        (SELECT sum(e.kg) FROM entregas e JOIN registros v ON v.id=e.visita_id) AS kg
+      FROM registros`,
+      )
+      .bind(...args)
+      .first();
+    const { results } = await database
+      .prepare(
+        `
+      SELECT DISTINCT coalesce(nullif(p.sector,''),'Sin sector') AS sector
+      FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
+      JOIN catalogo c ON c.id=a.servicio_id WHERE c.codigo=? ORDER BY sector`,
+      )
+      .bind(args[2])
+      .all();
+    return json({ ...row, sectores: results.map((r) => r.sector) });
+  }
+  const cohort = ['inscritos', 'participaron', 'sin-entrega'].includes(detalle);
+  const select = cohort
+    ? `SELECT id,predioId,codigo,codigoPadron,direccion,sector,NULL AS fecha,
+        CASE WHEN entrego THEN 'entrego' END AS resultado
+      FROM padron WHERE ?='inscritos' OR entrego=(?='participaron') ORDER BY direccion,id`
+    : `SELECT v.id,p.id AS predioId,p.codigo,a.codigo_padron AS codigoPadron,p.direccion,
+        coalesce(nullif(v.sector,''),'Sin sector') AS sector,v.fecha,v.resultado
+      FROM registros v JOIN predio p ON p.id=v.predio_id
+      LEFT JOIN participacion_web_actual a ON a.id=v.participacion_id
+      WHERE ?='visitas' OR v.resultado=? ORDER BY v.fecha DESC,p.direccion,v.id`;
+  const { results } = await database
+    .prepare(`${cte} ${select} LIMIT ? OFFSET ?`)
+    .bind(...args, detalle, detalle, formato ? 20001 : 51, formato ? 0 : (page - 1) * 50)
+    .all();
+  if (!formato) return json({ items: results.slice(0, 50), siguiente: results.length > 50 });
+  if (results.length > 20000)
+    return failure(400, 'EXPORT_TOO_LARGE', 'Elige un periodo más corto o un sector.');
+  const headings = ['Código predio', 'Código padrón', 'Dirección', 'Sector', 'Fecha', 'Resultado'];
+  const rows = results.map((r) => [
+    r.codigo,
+    r.codigoPadron,
+    r.direccion,
+    r.sector,
+    r.fecha,
+    r.resultado,
+  ]);
+  return new Response(
+    '\uFEFF' + [headings, ...rows].map((r) => r.map(csv).join(',')).join('\r\n'),
+    {
+      headers: {
+        'Content-Type': 'text/csv;charset=UTF-8',
+        'Content-Disposition': 'attachment; filename="bagua-participacion.csv"',
+      },
+    },
+  );
+}

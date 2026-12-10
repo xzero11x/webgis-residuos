@@ -7,7 +7,6 @@ import { Audit } from '@/features/gestion/audit';
 import { Catalogs } from '@/features/gestion/catalogs';
 import { PasswordChange, Users } from '@/features/gestion/users';
 import { limaToday } from '@/features/operacion/tipos';
-import { ResultadosOperacion } from './resultados-operacion';
 import { SessionGate } from './session';
 import '@/features/gestion/gestion.css';
 
@@ -102,18 +101,6 @@ const detailLabels: Record<string, string> = {
 };
 
 export function ResultadosPage() {
-  if (usesCloudflareSession)
-    return (
-      <SessionGate>
-        {(user) => (
-          <div className="pr-page">
-            <div className="pr-container">
-              <ResultadosOperacion user={user} />
-            </div>
-          </div>
-        )}
-      </SessionGate>
-    );
   return <ResultadosParticipacion />;
 }
 

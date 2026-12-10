@@ -5,6 +5,7 @@ import { Plus, Search, Upload } from 'lucide-react';
 import { Imports } from '@/features/gestion/gestion-page';
 import { ImportarPadron } from '@/features/padron/importar-padron';
 import { Button } from '@/components/ui/button';
+import { usesCloudflareSession } from '@/config/env';
 import { management, type Person, type Predio, type User } from '@/features/gestion/api';
 import { PredioForm } from '@/features/gestion/predio-form';
 import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
@@ -68,7 +69,7 @@ function Records({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [reviews, setReviews] = useState(false);
-  const [importKind, setImportKind] = useState('predios');
+  const [importKind, setImportKind] = useState(usesCloudflareSession ? 'participantes' : 'predios');
   useEffect(() => {
     const timer = setTimeout(() => {
       setTerm(search.trim());
@@ -146,9 +147,11 @@ function Records({ user }: { user: User }) {
             <Button onClick={() => setCreating(true)}>
               <Plus /> Nuevo predio
             </Button>
-            <Button variant="ghost" onClick={() => setReviews(true)}>
-              Revisiones de campo
-            </Button>
+            {!usesCloudflareSession && (
+              <Button variant="ghost" onClick={() => setReviews(true)}>
+                Revisiones de campo
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setImporting(true)}>
               <Upload size={16} /> Importar
             </Button>
@@ -416,22 +419,24 @@ function Records({ user }: { user: User }) {
       >
         {importing && (
           <>
-            <div className="pr-segmented mvp-service-views" aria-label="Tipo de padrón">
-              <button
-                type="button"
-                aria-pressed={importKind === 'predios'}
-                onClick={() => setImportKind('predios')}
-              >
-                Predios
-              </button>
-              <button
-                type="button"
-                aria-pressed={importKind === 'participantes'}
-                onClick={() => setImportKind('participantes')}
-              >
-                Participantes
-              </button>
-            </div>
+            {!usesCloudflareSession && (
+              <div className="pr-segmented mvp-service-views" aria-label="Tipo de padrón">
+                <button
+                  type="button"
+                  aria-pressed={importKind === 'predios'}
+                  onClick={() => setImportKind('predios')}
+                >
+                  Predios
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={importKind === 'participantes'}
+                  onClick={() => setImportKind('participantes')}
+                >
+                  Participantes
+                </button>
+              </div>
+            )}
             {importKind === 'predios' ? (
               <Imports canReviewBatches={user.rol === 'administrador'} />
             ) : (

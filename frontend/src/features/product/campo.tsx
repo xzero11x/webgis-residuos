@@ -8,7 +8,6 @@ import {
   QrCode as QrIcon,
   ScanLine,
   Search,
-  Truck,
   UserPlus,
   UserX,
   X,
@@ -94,7 +93,7 @@ type MuestraCampo = Omit<Route, 'participantes'> & {
 
 function CampoMuestra({ user }: { user: User }) {
   const [kind, setKind] = useState<Kind>('reciclables');
-  const [showRegister, setShowRegister] = useState(false);
+  const [showRegister, setShowRegister] = useState(true);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -140,7 +139,7 @@ function CampoMuestra({ user }: { user: User }) {
     <div className="pr-page pr-embed cp-page">
       <div className="pr-container cp-container">
         <header className="cp-head">
-          <h1>Recorrido de campo</h1>
+          <h1>Mi jornada</h1>
           <p>
             {writable
               ? 'Registra visitas en el recorrido simulado.'
@@ -191,9 +190,6 @@ function CampoMuestra({ user }: { user: User }) {
             </Link>
             {writable && (
               <>
-                <Link to="/bagua-master/campo/ruta" className="cp-stickers">
-                  <Truck size={15} aria-hidden="true" /> Ruta del vehículo
-                </Link>
                 <button type="button" className="cp-stickers" onClick={() => setEnrolling(true)}>
                   <UserPlus size={15} aria-hidden="true" /> Inscribir participante
                 </button>

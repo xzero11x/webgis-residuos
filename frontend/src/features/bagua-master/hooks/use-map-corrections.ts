@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { management } from '@/features/gestion/api';
+import { usesCloudflareSession } from '@/config/env';
 import { useSession } from '@/features/product/use-session';
 import { baguaMasterApi } from '../services/bagua-master-api';
 import type { LngLat, MapCorrectionEntry } from '../types';
@@ -11,6 +12,7 @@ export function useMapCorrections() {
   return useQuery({
     queryKey: KEY,
     queryFn: ({ signal }) => baguaMasterApi.corrections(signal),
+    enabled: !usesCloudflareSession,
     staleTime: 30_000,
   });
 }
@@ -18,7 +20,7 @@ export function useMapCorrections() {
 /** Puede corregir quien tiene sesión con permiso de escritura (no el perfil de consulta). */
 export function useCanEditMap() {
   const session = useSession();
-  return session.isSuccess && session.data.rol !== 'consulta';
+  return !usesCloudflareSession && session.isSuccess && session.data.rol !== 'consulta';
 }
 
 export function useMapCorrectionList(enabled: boolean) {

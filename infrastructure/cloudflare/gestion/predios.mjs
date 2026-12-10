@@ -83,18 +83,44 @@ export async function searchPredios(database, url, personal = false, test = fals
 async function list(database, url) {
   const parsed = filterInput.safeParse(Object.fromEntries(url.searchParams));
   if (!parsed.success) return invalid(parsed.error);
-  const { q, ubicacion, page, archivo } = parsed.data;
+  const { q, ubicacion, page, archivo, sector, servicio } = parsed.data;
   const archivado = archivo === 'todos' ? null : Number(archivo === 'archivados');
-  const filters = [normalize(q), ubicacion ?? null, ubicacion ?? null, archivado, archivado];
-  const where =
-    'WHERE instr(busqueda, ?) > 0 AND (? IS NULL OR estado_ubicacion = ?) AND (? IS NULL OR archivado = ?)';
-  const [items, count] = await database.batch([
+  const filters = [
+    normalize(q),
+    ubicacion ?? null,
+    ubicacion ?? null,
+    archivado,
+    archivado,
+    sector ?? null,
+    sector ?? null,
+    servicio ?? null,
+    servicio ?? null,
+    servicio ?? null,
+  ];
+  const where = `WHERE instr(busqueda, ?) > 0 AND (? IS NULL OR estado_ubicacion = ?)
+    AND (? IS NULL OR archivado = ?) AND (? IS NULL OR sector = ?) AND (
+      ? IS NULL OR EXISTS (SELECT 1 FROM participacion_web_actual a
+        WHERE a.predio_id=predio.id AND a.servicio_id=? AND (a.hasta IS NULL OR a.hasta>=date('now','-5 hours')))
+      OR EXISTS (SELECT 1 FROM muestra_predio m,json_each(m.datos,'$.asignaciones') a
+        WHERE m.predio_id=predio.id AND m.version_fuente=(SELECT version FROM muestra_revision WHERE id=1)
+        AND a.value->>'servicio_id'=? AND (a.value->>'hasta' IS NULL OR a.value->>'hasta'>=date('now','-5 hours')))
+    )`;
+  const [items, count, sectors] = await database.batch([
     database
       .prepare(`SELECT ${fields} FROM predio ${where} ORDER BY codigo,id LIMIT ? OFFSET ?`)
       .bind(...filters, pageSize, (page - 1) * pageSize),
     database.prepare(`SELECT count(*) AS total FROM predio ${where}`).bind(...filters),
+    database.prepare(
+      "SELECT DISTINCT sector FROM predio WHERE nullif(sector,'') IS NOT NULL ORDER BY sector",
+    ),
   ]);
-  return json({ items: items.results.map(predio), total: count.results[0].total, page, pageSize });
+  return json({
+    items: items.results.map(predio),
+    total: count.results[0].total,
+    page,
+    pageSize,
+    sectores: sectors.results.map((r) => r.sector),
+  });
 }
 
 function values(input) {

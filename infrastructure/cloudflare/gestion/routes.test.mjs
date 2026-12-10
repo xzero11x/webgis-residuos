@@ -898,6 +898,40 @@ test('la muestra conecta expedientes, servicios y visitas sin exponer documentos
   ).json();
   assert.equal(visits.items[0].kg, 2.5);
   assert.equal(visits.items[0].predioId, id);
+  const participationPath =
+    '/resultados/participacion?servicio=organicos&desde=2026-11-01&hasta=2026-11-30';
+  const participationReport = await (await send(participationPath, { token })).json();
+  assert.equal(participationReport.participaron, 1);
+  assert.equal(participationReport.visitas, 1);
+  assert.equal(participationReport.kg, 2.5);
+  const download = await send(`${participationPath}&detalle=visitas&formato=csv`, { token });
+  assert.equal(download.status, 200);
+  assert.match(await download.text(), /Calle de prueba/);
+  const participants = await (
+    await send('/participantes?servicio=organicos&q=BG-00001', { token })
+  ).json();
+  assert.equal(participants.items[0].predioId, id);
+  env.PREVIEW_DATA = {
+    fetch: async () =>
+      Response.json({
+        items: [
+          {
+            id: 'programa-1001',
+            ruta: 'MUN-1001',
+            servicio: 'organicos',
+            dias: [1, 2, 3, 4, 5, 6, 7],
+            horaInicio: '06:00',
+            horaFin: '08:00',
+          },
+        ],
+      }),
+  };
+  const mapPrograms = await run('/api/bagua-master/servicio/programacion', {
+    headers: { Cookie: token },
+  });
+  assert.equal((await mapPrograms.json()).programaciones[0].ruta, 'MUN-1001');
+  const next = await send('/programaciones/proxima?servicio=organicos', { token });
+  assert.equal((await next.json()).jornada.id, 'programa-1001');
   sqlite.exec("UPDATE muestra_revision SET version='siguiente'");
   const outdated = await (await send(`/predios/${id}`, { token })).json();
   assert.deepEqual(outdated.entregas, []);

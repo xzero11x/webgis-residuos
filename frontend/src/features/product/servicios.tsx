@@ -14,28 +14,33 @@ import { useSession } from './use-session';
 import { ResultadosParticipacion } from './spaces';
 import { usesCloudflareSession } from '@/config/env';
 import { useBaguaMasterRoutes } from '@/features/bagua-master/hooks/use-bagua-master';
+import { RecordSheet } from './record-sheet';
+import { recordSheetHref, territoryHref } from './territory-links';
+import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
+import { VisitForm } from './visit-form';
+import { VISIT_OUTCOME } from './visit-outcomes';
 import '@/features/operacion/supervisor.css';
 
 const base = '/bagua-master/servicios';
 const modes = [
-  { slug: 'no-aprovechables', label: 'No aprovechables', Icon: Truck, type: null },
-  { slug: 'aprovechables', label: 'Aprovechables', Icon: Recycle, type: 'reciclables' },
+  { slug: 'no-aprovechables', label: 'Basura común', Icon: Truck, type: null },
+  { slug: 'aprovechables', label: 'Reciclaje', Icon: Recycle, type: 'reciclables' },
   { slug: 'organicos', label: 'Orgánicos', Icon: Sprout, type: 'organicos' },
 ] as const;
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
-const routeMap = (p: Programa) =>
-  `/bagua-master/mapa?explorar=rutas&ruta=${encodeURIComponent(p.ruta)}`;
-const routeLink = (slug: string, p: Programa) => `${base}/${slug}/${encodeURIComponent(p.id)}`;
+const routeMap = (p: Programa) => territoryHref({ explorar: 'rutas', ruta: p.ruta });
 const modeFor = (p: Programa) => modes.find((m) => m.type === p.servicio) ?? modes[0];
 const time = (p: Programa) => `${p.horaInicio}–${p.horaFin}`;
 
 export function ServiciosMvp() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [notice, setNotice] = useState(false);
   const [creating, setCreating] = useState(false);
   const session = useSession();
-  const [slug, id] = pathname.slice(base.length + 1).split('/');
+  const [slug, legacyId] = pathname.slice(base.length + 1).split('/');
+  const id = params.get('turno') ?? legacyId;
   const mode = modes.find((m) => m.slug === slug);
   const today = limaToday();
   const date = params.get('fecha') || today;
@@ -66,33 +71,33 @@ export function ServiciosMvp() {
     enabled: !!mode?.type && !id,
   });
   const items = (programs.data?.items ?? []).filter((p) => !mode || modeFor(p) === mode);
-  const route = items.find((p) => p.id === id);
+  const route = (programs.data?.items ?? []).find((p) => p.id === id);
   const view = params.get('vista') ?? (mode?.type ? 'participantes' : 'rutas');
   const user = session.data;
   if (!user) return null;
-  const chooseView = (value: string) => setParams({ vista: value });
+  const canEditSchedule = user.rol !== 'consulta' && !usesCloudflareSession;
+  const chooseView = (value: string) =>
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('vista', value);
+      return next;
+    });
   return (
     <div className="pr-page">
       <div className="pr-container mvp-services">
         {mode && (
           <nav className="mvp-breadcrumb" aria-label="Ubicación actual">
-            <Link to={base}>Servicios</Link>
-            {id && <Link to={`${base}/${mode.slug}`}>{mode.label}</Link>}
+            <Link to={base}>Recolección</Link>
           </nav>
         )}
         <header className="pr-page-head">
           <div>
-            <p className="pr-eyebrow">{id ? mode?.label : showDay(today)}</p>
-            <h1>{route ? `Ruta ${route.ruta}` : (mode?.label ?? 'Servicios')}</h1>
-            <p>
-              {route
-                ? route.sectores.join(' · ') || route.rutaNombre
-                : 'Programación y atención del servicio de recolección en Bagua.'}
-            </p>
+            {!mode && <p className="pr-eyebrow">{showDay(today)}</p>}
+            <h1>{mode?.label ?? 'Recolección'}</h1>
           </div>
           {user.rol !== 'consulta' && (
             <div className="mvp-actions">
-              {mode && !id && !usesCloudflareSession && (
+              {mode && !usesCloudflareSession && (
                 <Button onClick={() => setCreating(true)}>Programar recolección</Button>
               )}
               <Button variant="outline" onClick={() => setNotice(true)}>
@@ -101,17 +106,6 @@ export function ServiciosMvp() {
             </div>
           )}
         </header>
-        {!mode && (
-          <div className="mvp-actions">
-            <Button
-              type="button"
-              onClick={() => document.getElementById('bm-work-search')?.focus()}
-            >
-              Consultar un horario
-            </Button>
-            <span className="pr-muted">Busca una dirección o una ruta.</span>
-          </div>
-        )}
         {notices.data?.items
           .filter(
             (a) =>
@@ -145,7 +139,10 @@ export function ServiciosMvp() {
           <>
             <section className="mvp-section" aria-labelledby="mvp-today">
               <h2 id="mvp-today">Recolección programada hoy</h2>
-              <ScheduleTable rows={items.filter((p) => p.dias.includes(weekday(date)))} />
+              <ScheduleTable
+                rows={items.filter((p) => p.dias.includes(weekday(date)))}
+                editable={canEditSchedule}
+              />
             </section>
             <section className="mvp-section" aria-labelledby="mvp-modes">
               <h2 id="mvp-modes">Modalidades de recolección</h2>
@@ -168,39 +165,55 @@ export function ServiciosMvp() {
             </section>
           </>
         )}
-        {mode && id && route && (
-          <>
-            <div className="mvp-route-summary">
-              <div>
-                <span>Turno de recolección</span>
-                <strong>{time(route)}</strong>
-              </div>
-              <div>
-                <span>Días de atención</span>
-                <strong>{daysText(route.dias)}</strong>
-              </div>
-              <Link to={routeMap(route)}>
-                <MapPin size={16} /> Área de atención
-              </Link>
-            </div>
-            <p className="pr-muted">
-              Turno programado de recolección. La hora de paso varía durante la jornada.
-            </p>
-            <Programacion user={user} ids={[route.id]} />
-            <section className="mvp-section">
-              <h2>Otros servicios en esta zona</h2>
-              <ScheduleTable
-                rows={(programs.data?.items ?? []).filter(
-                  (p) => p.ruta === route.ruta && p.id !== route.id,
-                )}
-              />
-            </section>
-          </>
+        {id && (
+          <Sheet
+            open
+            wide
+            title={route ? route.rutaNombre || `Ruta ${route.ruta}` : 'Programación'}
+            description="Turnos de recolección para la ruta seleccionada."
+            onClose={() => {
+              const next = new URLSearchParams(params);
+              next.delete('turno');
+              next.delete('editar_turno');
+              if (legacyId && mode) navigate(`${base}/${mode.slug}?${next}`, { replace: true });
+              else setParams(next, { replace: true });
+            }}
+          >
+            {route ? (
+              <>
+                <div className="mvp-actions">
+                  <Button asChild variant="outline" size="sm">
+                    <Link to={routeMap(route)}>
+                      <MapPin size={16} /> Ver ruta en Territorio
+                    </Link>
+                  </Button>
+                </div>
+                <Programacion
+                  key={`${route.id}-${params.get('editar_turno') ?? ''}`}
+                  user={user}
+                  ids={[route.id]}
+                  date={date}
+                  editId={params.get('editar_turno') === route.id ? route.id : null}
+                />
+                <section className="mvp-section">
+                  <h2>Otros servicios en esta ruta</h2>
+                  <ScheduleTable
+                    sameRoute
+                    editable={canEditSchedule}
+                    rows={(programs.data?.items ?? []).filter(
+                      (p) => p.ruta === route.ruta && p.id !== route.id,
+                    )}
+                  />
+                </section>
+              </>
+            ) : programs.isPending ? (
+              <p role="status">Consultando programación…</p>
+            ) : (
+              <p role="alert">No se encontró la ruta en la programación consultada.</p>
+            )}
+          </Sheet>
         )}
-        {mode && id && programs.isSuccess && !route && (
-          <p role="alert">No se encontró la ruta solicitada.</p>
-        )}
-        {mode && !id && (
+        {mode && (
           <>
             {mode.type && upcoming.data && (
               <div className="mvp-service-notice">
@@ -211,7 +224,7 @@ export function ServiciosMvp() {
                       <strong>Próxima jornada · {showDay(upcoming.data.jornada.fecha)}</strong>
                       <p>
                         <Link
-                          to={`${base}/${mode.slug}/${encodeURIComponent(upcoming.data.jornada.id)}`}
+                          to={`?${new URLSearchParams({ ...Object.fromEntries(params), turno: upcoming.data.jornada.id, fecha: upcoming.data.jornada.fecha })}`}
                         >
                           Ruta {upcoming.data.jornada.ruta}
                         </Link>{' '}
@@ -238,7 +251,6 @@ export function ServiciosMvp() {
                 : [
                     ['rutas', 'Rutas'],
                     ['calendario', 'Calendario'],
-                    ['territorio', 'Territorio'],
                   ]
               ).map(([key, name]) => (
                 <button
@@ -264,22 +276,13 @@ export function ServiciosMvp() {
                 />
               </label>
             )}
-            {view === 'territorio' ? (
-              <ul className="mvp-route-list">
-                {items.map((p) => (
-                  <li key={p.id}>
-                    <Link to={routeMap(p)}>
-                      <MapPin size={17} /> Ruta {p.ruta} · {p.sectores.join(', ') || p.rutaNombre}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : mode.type && view === 'participantes' ? (
+            {mode.type && view === 'participantes' ? (
               <Participants kind={mode.type} office={user} />
             ) : mode.type && view === 'actividad' ? (
               <ResultadosParticipacion programContext={mode.type} />
             ) : (
               <ScheduleTable
+                editable={canEditSchedule}
                 rows={
                   view === 'calendario'
                     ? items.filter((p) => p.dias.includes(weekday(date)))
@@ -289,6 +292,7 @@ export function ServiciosMvp() {
             )}
           </>
         )}
+        {mode?.type && view !== 'actividad' && <RecordSheet program={mode.type} />}
         <Sheet
           open={notice}
           title="Suspensiones y avisos"
@@ -323,7 +327,7 @@ function CreateSchedule({ mode, onClose }: { mode: (typeof modes)[number]; onClo
       await client.invalidateQueries({ queryKey: ['gestion', 'programaciones'] });
       void client.invalidateQueries({ queryKey: ['bagua-master'] });
       onClose();
-      navigate(`${base}/${mode.slug}/${id}`);
+      navigate(`${base}/${mode.slug}?vista=programacion&turno=${encodeURIComponent(id)}`);
     },
   });
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -409,38 +413,68 @@ function previousDay(value: string) {
   return date.toISOString().slice(0, 10);
 }
 
-function ScheduleTable({ rows }: { rows: Programa[] }) {
+function ScheduleTable({
+  rows,
+  sameRoute = false,
+  editable = false,
+}: {
+  rows: Programa[];
+  sameRoute?: boolean;
+  editable?: boolean;
+}) {
+  const [params] = useSearchParams();
   if (!rows.length) return <p className="mvp-empty">Sin jornadas programadas en esta consulta.</p>;
   return (
     <div className="mvp-table-scroll">
       <table className="mvp-table">
         <thead>
           <tr>
-            <th>Ruta</th>
-            <th>Modalidad y zona</th>
+            {!sameRoute && <th>Ruta</th>}
+            <th>{sameRoute ? 'Servicio' : 'Modalidad y zona'}</th>
             <th>Días</th>
             <th>Turno</th>
+            {editable && (
+              <th>
+                <span className="sr-only">Cambios</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((p) => {
             const mode = modeFor(p);
+            const routeParams = new URLSearchParams(params);
+            routeParams.set('turno', p.id);
+            routeParams.delete('editar_turno');
+            const to = `?${routeParams}`;
             return (
               <tr key={p.id}>
-                <th scope="row">
-                  <Link to={routeLink(mode.slug, p)}>
-                    <i style={{ background: p.color }} />
-                    {p.ruta}
-                  </Link>
-                </th>
+                {!sameRoute && (
+                  <th scope="row">
+                    <Link to={to}>
+                      <i style={{ background: p.color }} />
+                      {p.rutaNombre || p.ruta}
+                    </Link>
+                  </th>
+                )}
                 <td>
-                  {mode.label}
+                  {sameRoute ? <Link to={to}>{mode.label}</Link> : mode.label}
                   <small>{p.sectores.join(' · ')}</small>
                 </td>
                 <td>{daysText(p.dias)}</td>
                 <td>
                   {p.suspendida ? <span className="pr-chip is-warn">Suspendida</span> : time(p)}
                 </td>
+                {editable && (
+                  <td>
+                    <Link
+                      to={`?${new URLSearchParams({ ...Object.fromEntries(routeParams), editar_turno: p.id })}`}
+                      aria-label={`Cambiar horario de ${p.rutaNombre || p.ruta}, ${mode.label}`}
+                    >
+                      Cambiar horario
+                    </Link>
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -450,22 +484,31 @@ function ScheduleTable({ rows }: { rows: Programa[] }) {
   );
 }
 
+interface ParticipantRow {
+  id: string;
+  predioId: string;
+  codigo: string | null;
+  direccion: string;
+  sector: string | null;
+  representante: string | null;
+  desde: string;
+  hasta: string | null;
+  ultimaVisita: { fecha: string; resultado: keyof typeof VISIT_OUTCOME } | null;
+}
+
 function Participants({ kind, office }: { kind: 'organicos' | 'reciclables'; office: User }) {
+  const [params] = useSearchParams();
+  const edits = useWorkspaceEdits();
   const [search, setSearch] = useState('');
   const [enrolling, setEnrolling] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [visit, setVisit] = useState<ParticipantRow | null>(null);
+  const [notice, setNotice] = useState('');
+  const today = limaToday();
   const query = useQuery({
     queryKey: ['gestion', 'participantes', kind, search.trim()],
     queryFn: ({ signal }) =>
-      management<{
-        items: {
-          id: string;
-          predioId: string;
-          codigo: string;
-          direccion: string;
-          sector: string | null;
-        }[];
-      }>(
+      management<{ items: ParticipantRow[] }>(
         `/participantes?servicio=${kind}&q=${encodeURIComponent(search.trim())}`,
         'GET',
         undefined,
@@ -479,7 +522,9 @@ function Participants({ kind, office }: { kind: 'organicos' | 'reciclables'; off
           className="pr-field"
           type="search"
           aria-label="Buscar participante"
-          placeholder="Código, dirección o sector"
+          placeholder={
+            office.rol === 'consulta' ? 'Buscar dirección o sector' : 'Buscar nombre o dirección'
+          }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -494,34 +539,79 @@ function Participants({ kind, office }: { kind: 'organicos' | 'reciclables'; off
           </>
         )}
       </div>
+      {notice && (
+        <p className="pr-notice is-info" role="status">
+          {notice}
+        </p>
+      )}
       {query.isPending && <p role="status">Buscando participantes…</p>}
       {query.isError && <p role="alert">No se pudieron consultar los participantes.</p>}
       {query.data?.items.length === 0 && (
         <p className="mvp-empty">Sin participantes en esta consulta.</p>
       )}
       {!!query.data?.items.length && (
-        <table className="mvp-table">
-          <thead>
-            <tr>
-              <th>Predio</th>
-              <th>Código de padrón</th>
-              <th>Sector</th>
-            </tr>
-          </thead>
-          <tbody>
-            {query.data.items.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <Link to={`/bagua-master/padron/predio/${p.predioId}`}>{p.direccion}</Link>
-                </td>
-                <td>{p.codigo}</td>
-                <td>{p.sector ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="mvp-participants" aria-label="Participantes del programa">
+          {query.data.items.map((p) => (
+            <li key={p.id} className="mvp-participant">
+              <div>
+                <Link
+                  className="pr-link"
+                  aria-label={p.representante ? `${p.representante}, ${p.direccion}` : undefined}
+                  to={recordSheetHref(params, p.predioId)}
+                >
+                  {p.representante ?? p.direccion}
+                </Link>
+                {p.representante && <p>{p.direccion}</p>}
+                <p className="pr-muted">
+                  {p.ultimaVisita
+                    ? `${VISIT_OUTCOME[p.ultimaVisita.resultado]} · ${showDay(p.ultimaVisita.fecha)}`
+                    : 'Sin visitas registradas'}
+                </p>
+              </div>
+              {office.rol !== 'consulta' && p.ultimaVisita?.fecha !== today && (
+                <Button
+                  variant="outline"
+                  aria-label={`Registrar visita en ${p.direccion}`}
+                  onClick={() => {
+                    setNotice('');
+                    setVisit(p);
+                  }}
+                >
+                  Registrar visita
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      <Empadronar open={enrolling} onClose={() => setEnrolling(false)} initialKind={kind} />
+      <Sheet
+        open={Boolean(visit)}
+        title="Registrar visita"
+        description={visit?.direccion ?? 'Registra lo ocurrido en el predio.'}
+        onClose={() => edits.run(() => setVisit(null))}
+      >
+        {visit && (
+          <>
+            <p className="mvp-visit-address">{visit.direccion}</p>
+            <VisitForm
+              participationId={visit.id}
+              kind={kind}
+              from={visit.desde}
+              until={visit.hasta}
+              onSaved={() => {
+                setVisit(null);
+                setNotice('Visita guardada.');
+              }}
+            />
+          </>
+        )}
+      </Sheet>
+      <Empadronar
+        open={enrolling}
+        onClose={() => setEnrolling(false)}
+        initialKind={kind}
+        fixedKind
+      />
       <Sheet
         open={importing}
         title="Importar participantes"

@@ -60,6 +60,12 @@ function setup(t) {
   );
   sqlite.exec(readFileSync(new URL('./migrations/0014_pesaje_web.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0015_avisos_web.sql', import.meta.url), 'utf8'));
+  sqlite.exec(
+    readFileSync(
+      new URL('./migrations/0016_ajustes_participacion_web.sql', import.meta.url),
+      'utf8',
+    ),
+  );
   sqlite.exec(`
     INSERT INTO cuenta (id, correo, nombre, rol) VALUES
       ('a', 'admin@example.test', 'Cuenta de prueba', 'administrador'),
@@ -218,6 +224,93 @@ test('el empadronamiento de Campo crea predio, persona, participación y sticker
   assert.equal(detail.personas[0].tipo, 'responsable_servicio');
   assert.ok(detail.historial.some(({ accion }) => accion === 'padron.empadronado'));
   assert.equal(sqlite.prepare('SELECT count(*) n FROM codigo_qr_web').get().n, 1);
+  const change = {
+    servicio: 'reciclables',
+    antes: { zona: null, habitantes: 3 },
+    cambios: { zona: 'Sector sintético de ensayo', habitantes: 4 },
+  };
+  const membership = detail.participaciones[0].id;
+  const edit = (who, body = change) =>
+    send(`/participantes/${membership}`, { token: who, method: 'PUT', body });
+  assert.equal((await edit(reader)).status, 403);
+  assert.equal((await edit(token)).status, 200);
+  assert.equal((await edit(token)).status, 409);
+  const renewed = await (await send(`/predios/${id}/operacion`, { token })).json();
+  assert.equal(renewed.participaciones[0].habitantes, 4);
+  assert.equal(renewed.participaciones[0].zona, change.cambios.zona);
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const registered = await send('/visitas', {
+    token,
+    method: 'POST',
+    body: {
+      clave: crypto.randomUUID(),
+      participacionId: membership,
+      fecha: day,
+      resultado: 'entrego',
+      entregas: [{ material: 'Vidrio', cantidad: null }],
+    },
+  });
+  assert.equal(registered.status, 201);
+  const roster = await (await send('/participantes?servicio=reciclables', { token })).json();
+  assert.equal(roster.items[0].representante, input.representante.nombre);
+  assert.deepEqual(roster.items[0].ultimaVisita, { fecha: day, resultado: 'entrego' });
+  const readOnly = await (
+    await send('/participantes?servicio=reciclables', { token: reader })
+  ).json();
+  assert.equal(readOnly.items[0].representante, null);
+  const match = await (await send(`/busqueda?q=${input.representante.dni}`, { token })).json();
+  assert.equal(match.personas[0].nombre, input.representante.nombre);
+  const denied = await (
+    await send(`/busqueda?q=${input.representante.dni}`, { token: reader })
+  ).json();
+  assert.deepEqual(denied.personas, []);
+  const report = await send(
+    `/resultados/participacion?${new URLSearchParams({
+      servicio: 'reciclables',
+      desde: day,
+      hasta: day,
+      sector: change.cambios.zona,
+    })}`,
+    { token },
+  );
+  assert.deepEqual(await report.json(), {
+    inscritos: 1,
+    participaron: 1,
+    visitas: 1,
+    entrego: 1,
+    noEntrego: 0,
+    ausente: 0,
+    kg: null,
+    sectores: [change.cambios.zona],
+  });
+  assert.equal(
+    sqlite
+      .prepare("SELECT count(*) n FROM historial_predio WHERE accion='participacion.actualizada'")
+      .get().n,
+    1,
+  );
+  const archive = await send(`/predios/${id}/archivo`, {
+    token,
+    method: 'POST',
+    body: {
+      archivado: true,
+      version: 1,
+      motivo: 'Archivo de prueba del participante',
+    },
+  });
+  assert.equal(archive.status, 200);
+  const afterArchive = await send(
+    `/resultados/participacion?${new URLSearchParams({
+      servicio: 'reciclables',
+      desde: day,
+      hasta: day,
+      sector: change.cambios.zona,
+    })}`,
+    { token },
+  );
+  const retained = await afterArchive.json();
+  assert.equal(retained.inscritos, 0);
+  assert.equal(retained.visitas, 1);
 });
 
 test('el recorrido de campo registra salida, paso y llegada con estados auditables', async (t) => {

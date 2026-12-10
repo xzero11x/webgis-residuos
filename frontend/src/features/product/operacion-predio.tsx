@@ -1,7 +1,16 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import { management, showDay } from '@/features/gestion/api';
 import { ServiceSchedule } from '@/features/bagua-master/components/service-schedule';
 import type { ServiceAtPoint } from '@/features/bagua-master/types';
+import { limaToday } from '@/features/operacion/tipos';
+import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
+import { Sheet } from './sheet';
+import { VisitForm } from './visit-form';
+import { VISIT_OUTCOME } from './visit-outcomes';
+import type { Kind } from './delivery-form';
+import { ParticipantForm } from './participant-form';
 
 // Servicio y participación de un predio: cuándo pasa cada recolección por su ubicación y cómo
 // participa en los programas selectivos (padrón, tasa de entrega, kilos e historial de visitas).
@@ -34,15 +43,22 @@ interface Participation {
   recientes: Visit[];
 }
 
-const RESULT: Record<Visit['resultado'], string> = {
-  entrego: 'Entregó',
-  no_entrego: 'No entregó',
-  ausente: 'Ausente',
-};
-const kg = (value: number) =>
-  `${value.toLocaleString('es-PE', { maximumFractionDigits: value < 10 ? 1 : 0 })} kg`;
+const programKind = (code: string): Kind | null =>
+  code === 'SIM-ORGANICOS' ? 'organicos' : code === 'SIM-RECICLABLES' ? 'reciclables' : null;
 
-export function OperacionPredio({ predioId }: { predioId: string }) {
+export function OperacionPredio({
+  predioId,
+  editable,
+  program,
+}: {
+  predioId: string;
+  editable: boolean;
+  program?: Kind;
+}) {
+  const [visit, setVisit] = useState<Participation | null>(null);
+  const [participant, setParticipant] = useState<Participation | null>(null);
+  const [notice, setNotice] = useState('');
+  const edits = useWorkspaceEdits();
   const query = useQuery({
     queryKey: ['gestion', 'operacion', predioId],
     queryFn: ({ signal }) =>
@@ -54,89 +70,172 @@ export function OperacionPredio({ predioId }: { predioId: string }) {
       ),
     retry: false,
   });
-  if (query.isError) return null;
+  if (query.isError)
+    return (
+      <p role="alert">
+        No se pudo cargar la operación del predio.{' '}
+        <button className="pr-link-button" onClick={() => void query.refetch()}>
+          Reintentar
+        </button>
+      </p>
+    );
   const data = query.data;
+  const today = limaToday();
+  const selectedKind = visit ? programKind(visit.servicioCodigo) : null;
+  const editKind = participant ? programKind(participant.servicioCodigo) : null;
+  const participations = data?.participaciones.filter(
+    (p) => !program || programKind(p.servicioCodigo) === program,
+  );
   return (
     <div className="pr-operacion" data-testid="pr-operacion">
-      <div className="pr-card pr-card-pad">
-        <h3 className="pr-mini-title">Horario de recolección en este predio</h3>
-        <ServiceSchedule services={data?.horarios} loading={query.isPending} />
-      </div>
-      {data?.participaciones.map((p) => {
-        const rate = p.visitas ? Math.round((100 * p.entregas) / p.visitas) : null;
-        const recent = [...p.recientes].reverse();
-        return (
-          <div
-            key={p.id}
-            className="pr-card pr-card-pad pr-participa"
-            data-testid="pr-participacion"
-          >
-            <div className="pr-participa-head">
-              <div>
-                <h3 className="pr-mini-title">{p.servicio}</h3>
-                <p className="pr-participa-meta">
-                  {p.codigoPadron && <span className="pr-mono">{p.codigoPadron}</span>}
-                  {p.tipoGenerador === 'no_domiciliario'
-                    ? ` · ${p.establecimiento ?? 'Generador no domiciliario'} (${p.tipoEstablecimiento ?? 'no domiciliario'})`
-                    : ` · Vivienda${p.habitantes ? ` · ${p.habitantes} habitantes` : ''}`}
-                  {p.representante ? ` · Representante: ${p.representante}` : ''}
-                </p>
-                <p className="pr-participa-meta">
-                  En el padrón desde {showDay(p.desde)}
-                  {p.hasta ? ` hasta ${showDay(p.hasta)} (baja)` : ''}
-                  {p.zona ? ` · ${p.zona}` : ''}
-                </p>
-              </div>
-              <span className={`pr-chip${p.hasta ? '' : ' is-violet'}`}>
-                {p.hasta ? 'De baja' : 'Participa'}
-              </span>
-            </div>
-            <div className="pr-participa-stats">
-              <div>
-                <strong>{rate === null ? '—' : `${rate} %`}</strong>
-                <span>de visitas con entrega</span>
-              </div>
-              <div>
-                <strong>{p.entregas}</strong>
-                <span>de {p.visitas} visitas</span>
-              </div>
-              <div>
-                <strong>{kg(p.kg)}</strong>
-                <span>entregados y pesados</span>
-              </div>
-              <div>
-                <strong>{p.ultimaVisita ? showDay(p.ultimaVisita) : '—'}</strong>
-                <span>última visita</span>
-              </div>
-            </div>
-            {recent.length > 0 && (
+      {notice && (
+        <p role="status" className="pr-notice is-info">
+          {notice}
+        </p>
+      )}
+      {!program && <ServiceSchedule services={data?.horarios} loading={query.isPending} grouped />}
+      {program && query.isPending && <p role="status">Cargando participación…</p>}
+      {program && participations?.length === 0 && (
+        <p>Este predio no tiene una inscripción en el programa.</p>
+      )}
+      {!!participations?.length && (
+        <section className="pr-record-programs" aria-label="Inscripciones y visitas">
+          {!program && <h2>Inscripciones y visitas</h2>}
+          {participations.map((p) => {
+            const recent = p.recientes.slice(0, 5);
+            const active = p.desde <= today && (!p.hasta || p.hasta >= today);
+            const kind = programKind(p.servicioCodigo);
+            return (
               <div
-                className="pr-visitas"
-                aria-label="Últimas visitas, de la más antigua a la más reciente"
+                key={p.id}
+                className="pr-card pr-card-pad pr-participa"
+                data-testid="pr-participacion"
               >
-                {recent.map((v) => (
-                  <span
-                    key={v.id}
-                    className={`pr-visita is-${v.resultado}`}
-                    title={`${showDay(v.fecha)} · ${RESULT[v.resultado]}${
-                      v.resultado === 'entrego'
-                        ? ` · ${v.materiales.join(', ')}${v.kg ? ` · ${kg(v.kg)}` : ' · sin pesar'}`
-                        : v.observaciones
-                          ? ` · ${v.observaciones}`
-                          : ''
-                    }`}
-                  />
-                ))}
-                <span className="pr-visitas-leyenda">
-                  <i className="pr-visita is-entrego" /> entregó{' '}
-                  <i className="pr-visita is-no_entrego" /> no entregó{' '}
-                  <i className="pr-visita is-ausente" /> ausente
-                </span>
+                <div className="pr-participa-head">
+                  <div>
+                    <h3 className="pr-mini-title">{p.servicio}</h3>
+                    {program && (
+                      <p className="pr-participa-meta">
+                        {p.codigoPadron && <span className="pr-mono">{p.codigoPadron}</span>}
+                        {p.tipoGenerador === 'no_domiciliario'
+                          ? ` · ${p.establecimiento ?? 'Generador no domiciliario'} (${p.tipoEstablecimiento ?? 'no domiciliario'})`
+                          : ` · Vivienda${p.habitantes ? ` · ${p.habitantes} habitantes` : ''}`}
+                        {p.representante ? ` · Representante: ${p.representante}` : ''}
+                      </p>
+                    )}
+                    {program && (
+                      <p className="pr-participa-meta">
+                        Inscripción desde {showDay(p.desde)}
+                        {p.hasta ? ` hasta ${showDay(p.hasta)}` : ''}
+                        {p.zona ? ` · ${p.zona}` : ''}
+                      </p>
+                    )}
+                  </div>
+                  <span className={`pr-chip${active ? ' is-violet' : ''}`}>
+                    {active ? 'Vigente' : p.desde > today ? 'Programada' : 'Cerrada'}
+                  </span>
+                </div>
+                <div className="mvp-actions">
+                  <strong>
+                    {p.visitas
+                      ? `${p.entregas} de ${p.visitas} visitas con entrega`
+                      : 'Sin visitas registradas'}
+                  </strong>
+                  {p.kg > 0 && (
+                    <span className="pr-muted">
+                      {p.kg.toLocaleString('es-PE', { maximumFractionDigits: 1 })} kg medidos en
+                      visitas
+                    </span>
+                  )}
+                  {editable && kind && p.desde <= today && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setNotice('');
+                        setVisit(p);
+                      }}
+                    >
+                      Registrar visita
+                    </Button>
+                  )}
+                  {editable && kind && active && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setNotice('');
+                        setParticipant(p);
+                      }}
+                    >
+                      Editar inscripción
+                    </Button>
+                  )}
+                </div>
+                {recent.length > 0 && (
+                  <ul className="tr-visit-log" aria-label="Últimas visitas">
+                    {recent.map((v) => (
+                      <li key={v.id}>
+                        <time dateTime={v.fecha}>{showDay(v.fecha)}</time>
+                        <span>
+                          <i aria-hidden="true" className={`pr-visita is-${v.resultado}`} />{' '}
+                          {VISIT_OUTCOME[v.resultado]}
+                        </span>
+                        {(v.materiales?.length > 0 || v.observaciones) && (
+                          <small>
+                            {[v.materiales?.join(', '), v.observaciones]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            )}
-          </div>
-        );
-      })}
+            );
+          })}
+        </section>
+      )}
+      <Sheet
+        open={Boolean(visit)}
+        title={`Registrar visita${visit ? ` · ${visit.servicio}` : ''}`}
+        description="Registra la fecha y el resultado de la visita a este predio."
+        onClose={() => edits.run(() => setVisit(null))}
+      >
+        {visit && selectedKind && (
+          <VisitForm
+            participationId={visit.id}
+            kind={selectedKind}
+            from={visit.desde}
+            until={visit.hasta}
+            onSaved={() => {
+              setVisit(null);
+              setNotice('Visita guardada.');
+            }}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={Boolean(participant)}
+        title="Editar inscripción"
+        description="Actualiza el sector del programa y el número de habitantes de la vivienda."
+        onClose={() => edits.run(() => setParticipant(null))}
+      >
+        {participant && editKind && (
+          <ParticipantForm
+            id={participant.id}
+            kind={editKind}
+            zone={participant.zona}
+            residents={participant.habitantes}
+            household={participant.tipoGenerador === 'domiciliario'}
+            onSaved={() => {
+              setParticipant(null);
+              setNotice('Inscripción actualizada.');
+            }}
+          />
+        )}
+      </Sheet>
     </div>
   );
 }

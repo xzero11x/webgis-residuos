@@ -1,49 +1,10 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
-import { management, showDay } from '@/features/gestion/api';
-import { SessionGate } from './session';
-
-interface PersonDossier {
-  persona: {
-    id: string;
-    codigo: string;
-    nombre: string;
-    tipo: string;
-    fuente: string;
-    sintetica: boolean;
-    documento: string | null;
-  };
-  vinculos: {
-    id: string;
-    tipo: string;
-    desde: string;
-    hasta: string | null;
-    evidencia: string;
-    predio_id: string;
-    codigo: string;
-    direccion: string;
-    sector: string | null;
-    estado_ubicacion: string;
-    archivado: boolean;
-  }[];
-  unidades: {
-    id: string;
-    tipo: string;
-    desde: string;
-    hasta: string | null;
-    unidad_id: string;
-    unidad_codigo: string;
-    unidad_nombre: string;
-    unidad_activa: boolean;
-    predio_id: string;
-    codigo: string;
-    direccion: string;
-    archivado: boolean;
-  }[];
-  masUnidades: boolean;
-}
+import { showDay } from '@/features/gestion/api';
+import { personQuery } from './territory-data';
+import { territoryHref } from './territory-links';
 
 const kind = (value: string) => value.replace(/_/g, ' ');
 const when = (from: string, to: string | null) =>
@@ -53,22 +14,17 @@ const located = (state: string) =>
     ? { label: `Ubicación ${state}`, tone: state === 'verificada' ? ' is-info' : ' is-warn' }
     : { label: 'Sin ubicación', tone: '' };
 
-export function ExpedientePersonaPage() {
-  const { id = '' } = useParams();
-  return (
-    <SessionGate roles={['administrador', 'registro']}>{() => <Person id={id} />}</SessionGate>
-  );
-}
-
-// El expediente de una persona muestra primero sus relaciones reales con predios y unidades.
-// Quien consulta elige cuál abrir; nunca se salta a un único predio cuando hay varios.
-function Person({ id }: { id: string }) {
-  const query = useQuery({
-    queryKey: ['gestion', 'persona-vinculos', id],
-    queryFn: ({ signal }) =>
-      management<PersonDossier>(`/personas/${id}/predios`, 'GET', undefined, signal),
-    retry: false,
-  });
+export function PersonRecord({
+  id,
+  predioHref,
+}: {
+  id: string;
+  predioHref?: (id: string, unit?: string) => string;
+}) {
+  const [params] = useSearchParams();
+  const query = useQuery(personQuery(id));
+  const openPredio = (id: string, unit = '') =>
+    predioHref?.(id, unit) ?? territoryHref({ predio: id, unidad: unit }, params);
   if (query.isPending)
     return (
       <div className="pr-page">
@@ -98,18 +54,9 @@ function Person({ id }: { id: string }) {
       </div>
     );
   const { persona, vinculos, unidades } = query.data;
-  const predios = new Set([
-    ...vinculos.map((v) => v.predio_id),
-    ...unidades.map((u) => u.predio_id),
-  ]);
   return (
     <div className="pr-page">
       <div className="pr-container">
-        <nav className="pr-breadcrumb" aria-label="Ruta de navegación">
-          <Link to="/bagua-master/padron?vista=personas">Personas</Link>
-          <span aria-hidden="true">/</span>
-          <span>{persona.nombre}</span>
-        </nav>
         <section className="pr-card pr-dossier-id" aria-labelledby="person-title">
           <div>
             <p className="pr-eyebrow">Expediente de persona</p>
@@ -124,23 +71,6 @@ function Person({ id }: { id: string }) {
               <span className="pr-chip">{persona.fuente}</span>
             </div>
           </div>
-          <div
-            className="pr-stats"
-            style={{ margin: 0, gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}
-          >
-            <div className="pr-stat">
-              <span className="pr-stat-value">{predios.size}</span>
-              <span className="pr-stat-label">Predios relacionados</span>
-            </div>
-            <div className="pr-stat">
-              <span className="pr-stat-value">{vinculos.length}</span>
-              <span className="pr-stat-label">Vínculos con predios</span>
-            </div>
-            <div className="pr-stat">
-              <span className="pr-stat-value">{unidades.length}</span>
-              <span className="pr-stat-label">Relaciones de unidad</span>
-            </div>
-          </div>
         </section>
         <p className="pr-notice" style={{ marginTop: 16 }}>
           El tipo de vínculo es una declaración del registro; no acredita propiedad legal ni
@@ -151,7 +81,6 @@ function Person({ id }: { id: string }) {
           <div className="pr-section-head">
             <div>
               <h2 id="h-vinculos">Predios relacionados</h2>
-              <p>Elige cuál consultar: el expediente completo o su ubicación en el mapa.</p>
             </div>
           </div>
           <div className="pr-card">
@@ -176,10 +105,7 @@ function Person({ id }: { id: string }) {
                       </div>
                       <span className={`pr-chip${state.tone}`}>{state.label}</span>
                       <Button asChild size="sm" variant="outline">
-                        <Link to={`/bagua-master/padron/predio/${link.predio_id}`}>Expediente</Link>
-                      </Button>
-                      <Button asChild size="sm" variant="ghost">
-                        <Link to={`/bagua-master/mapa?predio=${link.predio_id}`}>Mapa</Link>
+                        <Link to={openPredio(link.predio_id)}>Abrir predio</Link>
                       </Button>
                     </li>
                   );
@@ -215,11 +141,7 @@ function Person({ id }: { id: string }) {
                     </div>
                     {!link.unidad_activa && <span className="pr-chip is-warn">Inactiva</span>}
                     <Button asChild size="sm" variant="outline">
-                      <Link
-                        to={`/bagua-master/padron/predio/${link.predio_id}?unidad=${link.unidad_id}`}
-                      >
-                        Expediente
-                      </Link>
+                      <Link to={openPredio(link.predio_id, link.unidad_id)}>Abrir unidad</Link>
                     </Button>
                   </li>
                 ))}

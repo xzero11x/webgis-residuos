@@ -21,11 +21,11 @@ async function memberships(database, id) {
     CASE WHEN a.representante_id IS NULL THEN 'Muestra de Bagua'
       WHEN f.participacion_id IS NOT NULL THEN 'Padrón cargado en la presentación'
       ELSE 'Inscripción de ensayo desde Campo' END AS evidencia,
-    coalesce(f.habitantes,e.habitantes) AS habitantes,
-    coalesce(f.establecimiento,e.establecimiento) AS establecimiento
-    FROM participacion_web_actual a JOIN catalogo c ON c.id=a.servicio_id
+    a.habitantes,a.establecimiento,a.tipo_generador AS tipoGenerador,
+    a.tipo_establecimiento AS tipoEstablecimiento,a.zona,
+    a.codigo_padron AS codigoPadron
+    FROM participacion_detalle_web a JOIN catalogo c ON c.id=a.servicio_id
     LEFT JOIN padron_membresia_vigente f ON f.participacion_id=a.id
-    LEFT JOIN empadronamiento_web e ON e.id=a.id AND f.participacion_id IS NULL
     WHERE a.predio_id=? ORDER BY a.desde DESC,a.id`,
     )
     .bind(id)
@@ -45,7 +45,7 @@ export async function predioActivity(database, id) {
   return { asignaciones, participaciones, entregas };
 }
 
-export async function listParticipants(database, url) {
+export async function listParticipants(database, url, personal) {
   const parsed = z
     .object({
       servicio: z.enum(['organicos', 'reciclables']),
@@ -59,16 +59,42 @@ export async function listParticipants(database, url) {
   const term = q.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const { results } = await database
     .prepare(
-      `SELECT a.id,p.id AS predioId,a.codigo_padron AS codigo,p.direccion,p.sector
-     FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id AND p.archivado=0
+      `WITH elegibles AS (
+     SELECT a.id,p.id AS predioId,a.codigo_padron AS codigo,p.direccion,coalesce(a.zona,p.sector) AS sector,
+            a.desde,a.hasta,r.nombre AS representante
+     FROM participacion_detalle_web a JOIN predio p ON p.id=a.predio_id AND p.archivado=0
      JOIN catalogo c ON c.id=a.servicio_id AND c.activo=1 AND c.codigo=?
+     LEFT JOIN persona_web r ON ? AND r.id=a.representante_id
      WHERE a.desde<=? AND (a.hasta IS NULL OR a.hasta>=?)
-       AND (instr(p.busqueda,?)>0 OR instr(lower(coalesce(a.codigo_padron,'')),?)>0)
-     ORDER BY p.direccion,a.id LIMIT 100`,
+       AND (instr(p.busqueda,?)>0 OR instr(lower(coalesce(a.codigo_padron,'')),?)>0
+         OR instr(lower(coalesce(a.zona,'')),?)>0 OR instr(lower(coalesce(r.nombre,'')),?)>0)
+     ORDER BY p.direccion,a.id LIMIT 100
+     )
+     SELECT a.*, (
+       SELECT json_object('fecha',fecha,'resultado',resultado) FROM (
+         SELECT v.fecha,v.resultado,1 AS capturada FROM visita_web v WHERE v.participacion_id=a.id
+         UNION ALL
+         SELECT v.value->>'fecha',v.value->>'resultado',0
+         FROM muestra_predio m, json_each(m.datos,'$.visitas') v
+         WHERE m.predio_id=a.predioId AND ${current}
+           AND v.value->>'participacion_id'=a.id AND v.value->>'anulada'=0
+       ) ORDER BY fecha DESC,capturada DESC LIMIT 1
+     ) AS ultimaVisita FROM elegibles a ORDER BY a.direccion,a.id`,
     )
-    .bind(`SIM-${servicio.toUpperCase()}`, date, date, term, term)
+    .bind(
+      `SIM-${servicio.toUpperCase()}`,
+      Number(personal),
+      date,
+      date,
+      term,
+      term,
+      q.toLowerCase(),
+      q.toLowerCase(),
+    )
     .all();
-  return json({ items: results });
+  return json({
+    items: results.map((row) => ({ ...row, ultimaVisita: JSON.parse(row.ultimaVisita) })),
+  });
 }
 
 export async function predioOperation(database, id, request, env) {
@@ -92,19 +118,29 @@ export async function predioOperation(database, id, request, env) {
   if (!participaciones.length) return json({ horarios, participaciones: [] });
   const field = await fieldHistory(database, id);
   const kilograms = new Map();
+  const materials = new Map();
   for (const e of entregas) {
-    if (!e.anulada && e.unidad === 'kg' && e.visita_id)
+    if (e.anulada || !e.visita_id) continue;
+    const names = materials.get(e.visita_id) ?? [];
+    names.push(e.material);
+    materials.set(e.visita_id, names);
+    if (e.unidad === 'kg')
       kilograms.set(e.visita_id, (kilograms.get(e.visita_id) ?? 0) + Number(e.cantidad));
   }
   return json({
     horarios,
     participaciones: participaciones.map((p) => {
       const captured = field.filter((v) => v.participacion_id === p.id);
-      for (const v of captured)
+      for (const v of captured) {
         kilograms.set(
           v.id,
           v.entregas.reduce((total, e) => total + (e.cantidad ?? 0), 0),
         );
+        materials.set(
+          v.id,
+          v.entregas.map((e) => e.material),
+        );
+      }
       const days = new Set(captured.map(({ fecha }) => fecha));
       const visits = [
         ...captured,
@@ -118,15 +154,21 @@ export async function predioOperation(database, id, request, env) {
         hasta: p.hasta,
         habitantes: p.habitantes,
         establecimiento: p.establecimiento,
+        tipoGenerador: p.tipoGenerador,
+        tipoEstablecimiento: p.tipoEstablecimiento,
+        codigoPadron: p.codigoPadron,
+        zona: p.zona,
         visitas: visits.length,
         entregas: visits.filter((v) => v.resultado === 'entrego').length,
         ultimaVisita: visits[0]?.fecha ?? null,
         kg: visits.reduce((total, v) => total + (kilograms.get(v.id) ?? 0), 0),
-        recientes: visits.slice(0, 16).map(({ id, fecha, resultado }) => ({
+        recientes: visits.slice(0, 16).map(({ id, fecha, resultado, observaciones }) => ({
           id,
           fecha,
           resultado,
           kg: kilograms.get(id) ?? 0,
+          materiales: materials.get(id) ?? [],
+          observaciones: observaciones ?? '',
         })),
       };
     }),

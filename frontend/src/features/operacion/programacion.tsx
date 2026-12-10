@@ -60,32 +60,44 @@ function changes(a: Record<string, unknown>, b: Record<string, unknown>) {
     });
 }
 
-export function Programacion({ user, ids }: { user: User; ids?: string[] }) {
+export function Programacion({
+  user,
+  ids,
+  route,
+  date,
+  editId = null,
+}: {
+  user: User;
+  ids?: string[];
+  route?: string;
+  date?: string;
+  editId?: string | null;
+}) {
   const client = useQueryClient();
   const admin = user.rol !== 'consulta' && user.rol !== 'operario' && !usesCloudflareSession;
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(admin ? editId : null);
   const query = useQuery({
-    queryKey: ['gestion', 'programaciones'],
+    queryKey: date ? ['gestion', 'programaciones', date] : ['gestion', 'programaciones'],
     queryFn: ({ signal }) =>
-      management<{ items: Programa[] }>('/programaciones', 'GET', undefined, signal),
+      management<{ items: Programa[] }>(
+        date ? `/programaciones?fecha=${encodeURIComponent(date)}` : '/programaciones',
+        'GET',
+        undefined,
+        signal,
+      ),
   });
   return (
     <div className="op-programacion" data-testid="op-programacion">
       <div className="pr-section-head">
         <div>
           <h3>Programación de las rutas</h3>
-          <p>
-            {usesCloudflareSession
-              ? 'Días y turnos de la ruta.'
-              : `Los cambios se reflejan en el calendario, el mapa y la jornada de campo.${admin ? '' : ' Tu perfil es de consulta.'}`}
-          </p>
         </div>
       </div>
       {query.isPending && <div className="pr-skeleton" style={{ height: 240 }} />}
       {query.isError && <p role="alert">No se pudo cargar la programación.</p>}
       <ul className="op-prog-lista">
         {query.data?.items
-          .filter((p) => !ids || ids.includes(p.id))
+          .filter((p) => (!ids || ids.includes(p.id)) && (!route || p.ruta === route))
           .map((p) => (
             <li key={p.id} style={{ borderLeftColor: p.color }}>
               <div className="op-prog-cabeza">
@@ -102,7 +114,7 @@ export function Programacion({ user, ids }: { user: User; ids?: string[] }) {
                   </Button>
                 )}
               </div>
-              {editing === p.id && (
+              {admin && editing === p.id && (
                 <ChangeForm
                   program={p}
                   onCancel={() => setEditing(null)}

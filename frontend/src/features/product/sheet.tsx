@@ -10,18 +10,23 @@ export function Sheet({
   description,
   onClose,
   children,
+  wide = false,
 }: {
   open: boolean;
   title: string;
   description: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(value) => !value && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="pr-sheet-overlay" />
-        <Dialog.Content className="pr-sheet" onInteractOutside={(event) => event.preventDefault()}>
+        <Dialog.Content
+          className={wide ? 'pr-sheet pr-sheet-wide' : 'pr-sheet'}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
           <header>
             <Dialog.Title asChild>
               <h2>{title}</h2>

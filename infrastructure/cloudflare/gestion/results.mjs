@@ -18,15 +18,22 @@ const dataCte = `WITH periodo(desde,hasta) AS (VALUES (?,?)),
     SELECT m.predio_id,m.datos FROM muestra_predio m
     WHERE m.version_fuente=(SELECT version FROM muestra_revision WHERE id=1)
   ),
+  participaciones AS MATERIALIZED (
+    SELECT * FROM participacion_detalle_web
+  ),
   visitas AS MATERIALIZED (
     SELECT v.id,v.participacion_id,v.predio_id,v.servicio_id,v.fecha,v.resultado,v.origen,
-      p.sector,v.entregas FROM visita_web v JOIN predio p ON p.id=v.predio_id
+      coalesce(nullif(a.zona,''),p.sector) AS sector,v.entregas FROM visita_web v JOIN predio p ON p.id=v.predio_id
+      LEFT JOIN participaciones a ON a.id=v.participacion_id
       JOIN programas c ON c.id=v.servicio_id,periodo
     WHERE v.fecha BETWEEN periodo.desde AND periodo.hasta
     UNION ALL
     SELECT v.value->>'id',v.value->>'participacion_id',m.predio_id,v.value->>'servicio_id',
-      v.value->>'fecha',v.value->>'resultado',v.value->>'origen',v.value->>'sector',NULL
-    FROM muestra m, json_each(m.datos,'$.visitas') v,periodo
+      v.value->>'fecha',v.value->>'resultado',v.value->>'origen',
+      coalesce(nullif(a.zona,''),nullif(v.value->>'sector',''),p.sector),NULL
+    FROM muestra m JOIN predio p ON p.id=m.predio_id
+      JOIN json_each(m.datos,'$.visitas') v
+      LEFT JOIN participaciones a ON a.id=v.value->>'participacion_id',periodo
     WHERE v.value->>'anulada'=0 AND (v.value->>'fecha') BETWEEN periodo.desde AND periodo.hasta
       AND (v.value->>'servicio_id') IN (SELECT id FROM programas)
       AND NOT EXISTS(SELECT 1 FROM visita_web w
@@ -144,12 +151,20 @@ export async function participationResults(database, url) {
     ),
     padron AS (
       SELECT a.id,p.id AS predioId,p.codigo,p.direccion,a.codigo_padron AS codigoPadron,
-        coalesce(nullif(p.sector,''),'Sin sector') AS sector,
+        coalesce(nullif(a.zona,''),nullif(p.sector,''),'Sin sector') AS sector,
         EXISTS (SELECT 1 FROM registros v WHERE v.participacion_id=a.id AND v.resultado='entrego') AS entrego
-      FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
+      FROM participaciones a JOIN predio p ON p.id=a.predio_id
       JOIN programas c ON c.id=a.servicio_id,periodo d,filtro f
       WHERE c.codigo=f.codigo AND a.desde<=d.hasta AND (a.hasta IS NULL OR a.hasta>=d.hasta)
-        AND (f.sector IS NULL OR coalesce(nullif(p.sector,''),'Sin sector')=f.sector)
+        AND (f.sector IS NULL OR coalesce(nullif(a.zona,''),nullif(p.sector,''),'Sin sector')=f.sector)
+        AND NOT coalesce(
+          (SELECT h.accion='predio.archivado' FROM historial_predio h
+           WHERE h.predio_id=p.id AND h.accion IN ('predio.archivado','predio.restaurado')
+             AND date(h.creado_en,'-5 hours')<=d.hasta ORDER BY h.id DESC LIMIT 1),
+          (SELECT h.accion='predio.restaurado' FROM historial_predio h
+           WHERE h.predio_id=p.id AND h.accion IN ('predio.archivado','predio.restaurado')
+           ORDER BY h.id LIMIT 1),
+          p.archivado)
     )`;
   const args = [desde, hasta, `SIM-${servicio.toUpperCase()}`, sector];
   if (!detalle) {
@@ -168,12 +183,11 @@ export async function participationResults(database, url) {
       .first();
     const { results } = await database
       .prepare(
-        `
-      SELECT DISTINCT coalesce(nullif(p.sector,''),'Sin sector') AS sector
-      FROM participacion_web_actual a JOIN predio p ON p.id=a.predio_id
-      JOIN catalogo c ON c.id=a.servicio_id WHERE c.codigo=? ORDER BY sector`,
+        `${cte}
+      SELECT sector FROM padron UNION
+      SELECT coalesce(nullif(sector,''),'Sin sector') FROM registros ORDER BY sector`,
       )
-      .bind(args[2])
+      .bind(desde, hasta, args[2], null)
       .all();
     return json({ ...row, sectores: results.map((r) => r.sector) });
   }

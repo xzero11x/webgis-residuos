@@ -40,13 +40,22 @@ const population = `
   WITH ambito AS (
     SELECT a.id,a.codigo_padron AS "codigoPadron",p.id AS "predioId",p.codigo,p.direccion,
            coalesce(nullif(a.zona,''),nullif(p.sector,''),'Sin sector') AS sector,
-           a.desde,a.hasta
+           a.desde,a.hasta,p.archivado
     FROM gestion.participacion a JOIN gestion.predio p ON p.id=a.predio_id
     JOIN gestion.servicio s ON s.id=a.servicio_id WHERE s.codigo=ANY($1::text[])
   ), inscritos AS (
     SELECT a.* FROM ambito a
     WHERE a.desde<=$3::date AND (a.hasta IS NULL OR a.hasta>=$3::date)
       AND ($4::text IS NULL OR a.sector=$4)
+      AND NOT coalesce(
+        (SELECT h.accion='predio.archivado' FROM gestion.historial h
+         WHERE h.predio_id=a."predioId" AND h.accion IN ('predio.archivado','predio.restaurado')
+           AND h.creado_en<(($3::date+1)::timestamp AT TIME ZONE 'America/Lima')
+         ORDER BY h.creado_en DESC,h.id DESC LIMIT 1),
+        (SELECT h.accion='predio.restaurado' FROM gestion.historial h
+         WHERE h.predio_id=a."predioId" AND h.accion IN ('predio.archivado','predio.restaurado')
+         ORDER BY h.creado_en,h.id LIMIT 1),
+        a.archivado)
   ), visitas AS (
     SELECT a.*,v.id AS visita,v.fecha,v.resultado
     FROM ambito a JOIN gestion.visita v ON v.participacion_id=a.id
@@ -145,22 +154,93 @@ export function createMvpRouter(pool: Pool) {
     res.json({ items: found.rows });
   });
   router.get('/participantes', async (req, res) => {
+    const personal = (res.locals.user as User).rol !== 'consulta';
     const q = z
       .object({ servicio: program, q: z.string().trim().max(120).default('') })
       .strict()
       .parse(req.query);
     const data = await pool.query(
-      `SELECT a.id,p.id AS "predioId",a.codigo_padron AS codigo,p.direccion,coalesce(a.zona,p.sector) AS sector
+      `SELECT a.id,p.id AS "predioId",a.codigo_padron AS codigo,p.direccion,coalesce(a.zona,p.sector) AS sector,
+              a.desde::text,a.hasta::text,r.nombre AS representante,ultima.visita AS "ultimaVisita"
        FROM gestion.participacion a JOIN gestion.servicio s ON s.id=a.servicio_id
        JOIN gestion.predio p ON p.id=a.predio_id AND NOT p.archivado
-       WHERE s.codigo=ANY($1::text[])
+       LEFT JOIN gestion.persona r ON $3::boolean AND r.id=a.representante_id
+       LEFT JOIN LATERAL (
+         SELECT json_build_object('fecha',v.fecha::text,'resultado',v.resultado) AS visita
+         FROM gestion.visita v WHERE v.participacion_id=a.id AND NOT v.anulada
+         ORDER BY v.fecha DESC,v.id LIMIT 1
+       ) ultima ON true
+       WHERE s.codigo=ANY($1::text[]) AND s.activo
          AND a.desde<=(now() AT TIME ZONE 'America/Lima')::date
          AND (a.hasta IS NULL OR a.hasta>=(now() AT TIME ZONE 'America/Lima')::date)
-         AND ($2='' OR position(lower($2) in lower(concat_ws(' ',a.codigo_padron,p.codigo,p.direccion,a.zona,p.sector)))>0)
+         AND ($2='' OR position(lower($2) in lower(concat_ws(' ',a.codigo_padron,p.codigo,p.direccion,a.zona,p.sector,r.nombre)))>0)
        ORDER BY p.direccion,a.id LIMIT 100`,
-      [SELECTIVE[q.servicio].codes, q.q],
+      [SELECTIVE[q.servicio].codes, q.q, personal],
     );
     res.json({ items: data.rows });
+  });
+  router.put('/participantes/:id', async (req, res) => {
+    const user = res.locals.user as User;
+    if (user.rol === 'consulta' || user.rol === 'operario')
+      throw new AppError(403, 'FORBIDDEN', 'Solo el personal de oficina actualiza el padrón.');
+    const id = z.uuid().parse(req.params.id);
+    const fields = z
+      .object({
+        zona: z.string().trim().min(1).max(120).nullable(),
+        habitantes: z.number().int().min(1).max(60).nullable(),
+      })
+      .strict();
+    const { servicio, antes, cambios } = z
+      .object({ servicio: program, antes: fields, cambios: fields })
+      .strict()
+      .parse(req.body);
+    const result = await transaction(pool, async (client) => {
+      const existing = (
+        await client.query(
+          `SELECT a.id,a.predio_id,a.zona,a.habitantes,a.tipo_generador,p.archivado,
+                a.desde<=(now() AT TIME ZONE 'America/Lima')::date
+                  AND (a.hasta IS NULL OR a.hasta>=(now() AT TIME ZONE 'America/Lima')::date) AS vigente
+         FROM gestion.participacion a
+         JOIN gestion.predio p ON p.id=a.predio_id
+         JOIN gestion.servicio s ON s.id=a.servicio_id AND s.activo
+         WHERE a.id=$1 AND s.codigo=ANY($2::text[]) FOR UPDATE OF a FOR SHARE OF p`,
+          [id, SELECTIVE[servicio].codes],
+        )
+      ).rows[0];
+      if (!existing)
+        throw new AppError(404, 'NOT_FOUND', 'No se encontró la inscripción en el programa.');
+      if (existing.archivado || !existing.vigente)
+        throw new AppError(409, 'PARTICIPATION_INACTIVE', 'La inscripción ya no está vigente.');
+      const before = { zona: existing.zona, habitantes: existing.habitantes };
+      if (before.zona !== antes.zona || before.habitantes !== antes.habitantes)
+        throw new AppError(
+          409,
+          'STALE_PARTICIPATION',
+          'La inscripción cambió. Cierra el panel y vuelve a abrirlo.',
+        );
+      if (existing.tipo_generador !== 'domiciliario' && cambios.habitantes !== before.habitantes)
+        throw new AppError(
+          400,
+          'INVALID_GENERATOR',
+          'Solo una vivienda puede registrar habitantes.',
+        );
+      if (before.zona === cambios.zona && before.habitantes === cambios.habitantes) return { id };
+      await client.query('UPDATE gestion.participacion SET zona=$2,habitantes=$3 WHERE id=$1', [
+        id,
+        cambios.zona,
+        cambios.habitantes,
+      ]);
+      await audit(
+        client,
+        user,
+        existing.predio_id,
+        'participacion.actualizada',
+        { id, ...before },
+        { id, ...cambios },
+      );
+      return { id };
+    });
+    res.json(result);
   });
   router.get('/resultados/participacion', async (req, res) => {
     const q = resultsQuery.parse(req.query);

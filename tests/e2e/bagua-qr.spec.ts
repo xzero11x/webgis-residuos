@@ -146,6 +146,7 @@ test.describe('Stickers QR del predio', () => {
     const all = await labels(page.request, 'reciclables');
     const label = all[all.length - 1]!;
     await page.goto(`/bagua-master/expedientes/predio/${label.predioId}`);
+    await page.getByRole('button', { name: 'Abrir etiqueta QR del predio' }).click();
     const card = page.getByTestId('qr-predio');
     await expect(card.getByTestId('qr-codigo')).toHaveText(label.codigo.replace(/^(.{4})/, '$1-'));
     await card.getByRole('button', { name: 'Reemplazar' }).click();

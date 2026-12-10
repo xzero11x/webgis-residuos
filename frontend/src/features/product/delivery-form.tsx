@@ -17,22 +17,28 @@ const MATERIALS: Record<Kind, string[]> = {
 export function DeliveryForm({
   kind,
   weigh = true,
+  requireMaterials = weigh,
+  saveLabel = 'Guardar entrega',
   saving,
+  disabled = false,
   onSave,
   onCancel,
 }: {
   kind: Kind;
   weigh?: boolean;
+  requireMaterials?: boolean;
+  saveLabel?: string;
   saving: boolean;
+  disabled?: boolean;
   onSave: (entregas: { material: string; cantidad: number | null }[]) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }) {
   const [picked, setPicked] = useState<Record<string, string>>(
     kind === 'organicos' ? { 'Residuos orgánicos': '' } : {},
   );
   const entries = Object.entries(picked);
   const valid =
-    (!weigh || entries.length > 0) &&
+    (!requireMaterials || entries.length > 0) &&
     entries.every(([, value]) => value === '' || Number(value.replace(',', '.')) > 0);
   return (
     <form
@@ -84,12 +90,14 @@ export function DeliveryForm({
           </label>
         ))}
       <div className="cp-acciones">
-        <button type="submit" className="is-ok" disabled={!valid || saving}>
-          {saving ? 'Guardando…' : 'Guardar entrega'}
+        <button type="submit" className="is-ok" disabled={!valid || saving || disabled}>
+          {saving ? 'Guardando…' : saveLabel}
         </button>
-        <button type="button" onClick={onCancel}>
-          Cancelar
-        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+        )}
       </div>
     </form>
   );

@@ -5,10 +5,9 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   BarChart3,
   ClipboardList,
-  FolderOpen,
+  FolderSearch,
   KeyRound,
   LogOut,
-  Map,
   MapPinned,
   Settings2,
 } from 'lucide-react';
@@ -24,9 +23,8 @@ import './mvp.css';
 
 const base = '/bagua-master';
 const spaces = [
-  { path: 'servicios', name: 'Servicios', Icon: ClipboardList },
-  { path: 'padron', name: 'Padrón', Icon: FolderOpen },
-  { path: 'mapa', name: 'Mapa', Icon: Map },
+  { path: 'territorio', name: 'Predios y personas', Icon: FolderSearch },
+  { path: 'servicios', name: 'Recolección', Icon: ClipboardList },
   { path: 'resultados', name: 'Resultados', Icon: BarChart3 },
 ];
 
@@ -100,8 +98,7 @@ function Workspace({ user }: { user: User }) {
   const { pathname, search } = useLocation();
   const edits = useWorkspaceEdits();
   const field = user.rol === 'operario';
-  const home = `${base}/${field ? 'campo' : 'servicios'}`;
-  const map = pathname === `${base}/mapa`;
+  const home = `${base}/${field ? 'campo' : user.rol === 'gerencia' ? 'resultados' : user.rol === 'administrador' ? 'servicios' : 'territorio'}`;
   const fieldRoute = pathname === `${base}/campo` || pathname.startsWith(`${base}/q/`);
   useEffect(() => {
     const space = spaces.find(({ path }) => pathname.startsWith(`${base}/${path}`));
@@ -109,7 +106,7 @@ function Workspace({ user }: { user: User }) {
   }, [pathname, fieldRoute]);
 
   if (pathname.replace(/\/$/, '') === base)
-    return <Navigate to={search && !field ? `${base}/mapa${search}` : home} replace />;
+    return <Navigate to={search && !field ? `${base}/territorio${search}` : home} replace />;
   if (field && !fieldRoute && pathname !== `${base}/cuenta`) return <Navigate to={home} replace />;
   if (user.rol !== 'administrador' && pathname === `${base}/administracion`)
     return <Navigate to={home} replace />;
@@ -151,7 +148,7 @@ function Workspace({ user }: { user: User }) {
       <main
         id="main-content"
         tabIndex={-1}
-        className={`pr-main${map ? ' is-map' : ''}`}
+        className="pr-main"
         onChangeCapture={(event) => {
           if ((event.target as HTMLElement).closest('[data-unsaved-form]')) edits.dirty();
         }}

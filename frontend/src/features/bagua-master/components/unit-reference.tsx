@@ -1,10 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { management, showDay } from '@/features/gestion/api';
-export function UnitReference({ predio, id }: { predio: string; id: string }) {
-  const [params, setParams] = useSearchParams();
+import { territoryHref } from '@/features/product/territory-links';
+export function UnitReference({
+  predio,
+  id,
+  personHref,
+}: {
+  predio: string;
+  id: string;
+  personHref?: (id: string) => string;
+}) {
+  const [params] = useSearchParams();
   const units = useQuery({
     queryKey: ['gestion', 'unidades', predio],
     queryFn: () =>
@@ -33,29 +41,9 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
     retry: false,
   });
   const unit = units.data?.items.find((u) => u.id === id);
-  function url(values: Record<string, string>, remove: string[] = []) {
-    const next = new URLSearchParams(params);
-    remove.forEach((k) => next.delete(k));
-    Object.entries(values).forEach(([k, v]) => next.set(k, v));
-    return `?${next}`;
-  }
   return (
-    <aside className="bm-predio-inspector" aria-label="Ficha contextual de la unidad">
-      <header>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            setParams((p) => {
-              const n = new URLSearchParams(p);
-              n.delete('unidad');
-              return n;
-            })
-          }
-        >
-          <ArrowLeft size={16} aria-hidden="true" /> Volver al predio
-        </Button>
-      </header>
-      <div className="bm-inspector-content">
+    <section className="pr-page" aria-label="Ficha contextual de la unidad">
+      <div className="pr-container">
         {units.isPending || relations.isPending ? (
           <p role="status">Consultando unidad…</p>
         ) : units.isError || relations.isError ? (
@@ -74,28 +62,28 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
           <p>No se encontró la unidad en este predio.</p>
         ) : (
           <>
-            <h2>{unit.nombre}</h2>
-            <p>
-              {unit.codigo} · {unit.tipo} · {unit.activa ? 'Activa' : 'Inactiva'}
-            </p>
-            <p className="bm-inspector-source">
-              Datos sintéticos · subdivisión administrativa, sin límites cartográficos atribuidos.
-            </p>
-            <h3>Personas de esta unidad</h3>
+            <header className="pr-page-head">
+              <div>
+                <h2>{unit.nombre}</h2>
+                <p>
+                  {unit.codigo} · {unit.tipo} · {unit.activa ? 'Activa' : 'Inactiva'}
+                </p>
+              </div>
+            </header>
+            <h3>Personas vinculadas</h3>
             {!relations.data.personasPermitidas ? (
               <p>Tu perfil no consulta identidades personales.</p>
             ) : (
-              <ul className="bm-inspector-list">
+              <ul className="pr-list">
                 {relations.data.items
                   .filter((r) => r.persona_id)
                   .map((r) => (
                     <li key={r.id}>
                       <Link
-                        to={url({ persona: r.persona_id!, origen_predio: predio }, [
-                          'predio',
-                          'unidad',
-                          'ficha',
-                        ])}
+                        to={
+                          personHref?.(r.persona_id!) ??
+                          territoryHref({ persona: r.persona_id! }, params)
+                        }
                       >
                         {r.persona}
                       </Link>
@@ -108,7 +96,7 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
               </ul>
             )}
             <h3>Servicios de esta unidad</h3>
-            <ul className="bm-inspector-list">
+            <ul className="pr-list">
               {relations.data.items
                 .filter((r) => r.servicio)
                 .map((r) => (
@@ -117,18 +105,6 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
                     <p>
                       {r.estado} · desde {showDay(r.desde)}
                     </p>
-                    {r.servicio_id && (
-                      <Link
-                        to={url({
-                          trabajo: 'gestion',
-                          vista: 'servicios',
-                          servicio: r.servicio_id,
-                          operacion: 'entregas',
-                        })}
-                      >
-                        Consultar actividad del servicio →
-                      </Link>
-                    )}
                   </li>
                 ))}
             </ul>
@@ -136,11 +112,6 @@ export function UnitReference({ predio, id }: { predio: string; id: string }) {
           </>
         )}
       </div>
-      <footer>
-        <Link to={`/bagua-master/padron/predio/${predio}?unidad=${id}`}>
-          Abrir expediente del predio
-        </Link>
-      </footer>
-    </aside>
+    </section>
   );
 }

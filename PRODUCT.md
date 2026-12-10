@@ -6,12 +6,17 @@ partir del trabajo registrado en campo.
 
 ## Espacios de trabajo
 
-| Espacio    | Trabajo                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Servicios  | Consultar la programación, abrir una ruta, gestionar cambios y suspensiones, e inscribir participantes en los programas selectivos.    |
-| Padrón     | Buscar e importar predios y personas, consultar sus vínculos y abrir expedientes de predios y unidades.                                |
-| Mapa       | Consultar edificaciones, calles y recorridos documentados, localizar predios y consultar la programación de recolección por punto.     |
-| Resultados | Consultar inscritos al cierre, participantes con entregas y visitas por programa, periodo y sector. Abrir los registros y exportarlos. |
+| Espacio            | Trabajo                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Predios y personas | Buscar por nombre, dirección, DNI o ruta según los permisos. Consultar vínculos y horarios, abrir el QR y localizar el predio en el mapa. |
+| Recolección        | Consultar rutas y turnos, gestionar cambios y suspensiones, inscribir participantes y registrar visitas directamente desde el programa.   |
+| Resultados         | Consultar inscritos al cierre y visitas por programa, periodo y sector. Abrir la misma ficha de Recolección o exportar registros.         |
+
+En Predios y personas, la ficha muestra la etiqueta QR junto a la dirección y
+presenta primero las personas vinculadas y los horarios. Desde 960 px el mapa
+aparece en una tarjeta que se puede ampliar u ocultar. En pantallas estrechas se
+abre a ancho completo y conserva la ficha seleccionada al volver. La ficha de
+Recolección comparte los mismos datos y acciones.
 
 El personal de campo entra a **Mi jornada**. Puede buscar o escanear un predio,
 inscribir participantes y registrar si entregaron, no entregaron o estuvieron
@@ -20,9 +25,9 @@ pesos aparecen en resultados cuando se registró una medición.
 
 ## Acceso
 
-- **Gerencia** consulta y opera los cuatro espacios, y puede archivar o restaurar
+- **Gerencia** entra a Resultados, consulta y opera los tres espacios, y puede archivar o restaurar
   predios con motivo documentado.
-- **Oficina** mantiene el padrón, opera los programas y gestiona la programación.
+- **Oficina** entra a Predios y personas. Mantiene el padrón, opera los programas y gestiona la programación.
 - **Operario de campo** inscribe y registra visitas desde su jornada. Administración
   puede asignarle una programación selectiva.
 - **Administración técnica** gestiona usuarios, catálogos y auditoría.

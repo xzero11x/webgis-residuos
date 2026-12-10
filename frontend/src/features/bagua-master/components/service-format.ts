@@ -3,9 +3,9 @@ import type { ServiceKind } from '../types';
 // Formato del horario de recolección (etiquetas, colores, días y próxima pasada).
 
 export const SERVICE_LABEL: Record<ServiceKind, string> = {
-  convencional: 'Convencional',
+  convencional: 'Basura común',
   organicos: 'Orgánicos',
-  reciclables: 'Reciclables',
+  reciclables: 'Reciclaje',
   comercial: 'Comercial',
 };
 export const SERVICE_COLOR: Record<ServiceKind, string> = {

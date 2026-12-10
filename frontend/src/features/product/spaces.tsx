@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Download, MapPin } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { env, usesCloudflareSession } from '@/config/env';
 import { management, showDay } from '@/features/gestion/api';
 import { Audit } from '@/features/gestion/audit';
@@ -8,6 +8,9 @@ import { Catalogs } from '@/features/gestion/catalogs';
 import { PasswordChange, Users } from '@/features/gestion/users';
 import { limaToday } from '@/features/operacion/tipos';
 import { SessionGate } from './session';
+import { RecordSheet } from './record-sheet';
+import { recordSheetHref } from './territory-links';
+import { VISIT_OUTCOME } from './visit-outcomes';
 import '@/features/gestion/gestion.css';
 
 const role = ['administrador'] as const;
@@ -89,7 +92,6 @@ interface Activity {
   fecha: string | null;
   resultado: 'entrego' | 'no_entrego' | 'ausente' | null;
 }
-const outcome = { entrego: 'Entregó', no_entrego: 'No entregó', ausente: 'Ausente' };
 const detailLabels: Record<string, string> = {
   inscritos: 'Participantes inscritos al cierre',
   participaron: 'Inscritos con alguna entrega',
@@ -180,7 +182,7 @@ export function ResultadosParticipacion({
                 value={program}
                 onChange={(e) => change('servicio', e.target.value)}
               >
-                <option value="reciclables">Aprovechables</option>
+                <option value="reciclables">Reciclaje</option>
                 <option value="organicos">Orgánicos</option>
               </select>
             </label>
@@ -285,29 +287,18 @@ export function ResultadosParticipacion({
                       <th>Sector</th>
                       <th>Fecha</th>
                       <th>Resultado</th>
-                      <th>Ubicación</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.data.items.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          <Link to={`/bagua-master/padron/predio/${row.predioId}`}>
-                            {row.direccion}
-                          </Link>
+                          <Link to={recordSheetHref(params, row.predioId)}>{row.direccion}</Link>
                           <small>{row.codigoPadron ?? row.codigo}</small>
                         </td>
                         <td>{row.sector}</td>
                         <td>{row.fecha ? showDay(row.fecha) : '—'}</td>
-                        <td>{row.resultado ? outcome[row.resultado] : '—'}</td>
-                        <td>
-                          <Link
-                            to={`/bagua-master/mapa?predio=${row.predioId}`}
-                            aria-label={`Localizar ${row.direccion}`}
-                          >
-                            <MapPin size={17} />
-                          </Link>
-                        </td>
+                        <td>{row.resultado ? VISIT_OUTCOME[row.resultado] : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -337,6 +328,7 @@ export function ResultadosParticipacion({
             )}
           </section>
         )}
+        <RecordSheet program={program} />
       </div>
     </div>
   );

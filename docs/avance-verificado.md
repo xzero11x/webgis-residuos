@@ -4,6 +4,89 @@ Tablero único. `[ ]` pendiente, `[~]` parcial, `[x]` probado en el alcance desc
 `[!]` dependencia externa. Los cortes anteriores se conservan como evidencia histórica.
 El alcance vigente es el primer MVP interno solicitado el 10/12/2026.
 
+## Ficha compacta con mapa ampliado · 10/12/2026
+
+- [x] Ficha plana junto al mapa, con redondeado solo en el mapa y QR sin
+      recuadro. En Chrome a 1600 px el mapa midió 955 × 743 px. Se comprobó
+      la apertura de la etiqueta con teclado en escritorio y móvil.
+      Capturas en `artifacts/informes/ficha-compacta/`.
+
+## Consulta y operaciones frecuentes · 10/12/2026
+
+- [x] La ficha deja a la vista las personas y los horarios. La etiqueta QR está
+      junto a la dirección y abre los controles de consulta, impresión y
+      reposición. Historial y procedencia se consultan desde la misma ficha.
+- [x] El mapa se muestra en una tarjeta ampliable dentro de Predios y personas.
+      El regreso desde el mapa conserva la selección, los filtros y el zoom.
+      Oficina abre Predios y personas, Gerencia abre Resultados y campo
+      abre Mi jornada.
+- [x] Recolección permite ir al cambio de horario directamente desde una ruta
+      y registrar una visita desde la lista de Reciclaje u Orgánicos. Se
+      verificó que el resultado registrado aparece en la lista, en la ficha
+      y en Resultados. La búsqueda por DNI se probó en el Worker con el
+      perfil permitido y con el perfil de consulta.
+- [x] Recorridos visuales a 1440, 768 y 390 px. Se abrió el QR con teclado,
+      se amplió el mapa y se volvió a la ficha, se accedió al cambio de horario
+      desde la lista y se abrió el detalle de visitas con una cuenta de Gerencia.
+      Capturas en `artifacts/informes/ficha-integrada/`.
+- [x] Tipos, lint, 183 pruebas unitarias, 15 del Worker y 10 E2E del MVP
+      en Docker. Se omitieron dos repeticiones del contrato de escritura que
+      se ejecutó en escritorio. El Worker pasó la compilación y el ensayo
+      de despliegue. Este incremento está disponible en Docker local.
+
+## Ficha territorial de consulta rápida · 10/12/2026
+
+- [x] La ficha identifica el predio en un encabezado compacto y muestra los
+      turnos agrupados por servicio. Cada ruta conserva sus días y horas. Los
+      avisos, vínculos, unidades, historial, QR y procedencia se consultan
+      desplegando secciones en la misma ficha.
+- [x] Se revisó en Chrome el predio sintético `BG-00001` a 1440 y 390 px.
+      Sus dos turnos de orgánicos aparecen en un solo grupo y el aviso y los
+      vínculos se abren sin cambiar de dirección ni selección. Capturas en
+      `artifacts/informes/ficha-territorial/`. En Docker aprobaron 10 pruebas
+      E2E, con dos repeticiones del contrato de escritura omitidas por tamaño.
+      También aprobaron lint y 183 pruebas unitarias.
+
+## Territorio y gestión desde el programa · 10/12/2026
+
+- [x] Territorio reúne padrón, fichas y mapa en `/bagua-master/territorio`.
+      En pantallas amplias permite ajustar las dos regiones con el ratón o el teclado.
+      Datos y Mapa también ocupan toda el área de trabajo. Se verificó que el cambio
+      conserva la selección, los filtros, el desplazamiento y el zoom. Los enlaces
+      de Padrón, Mapa y Expedientes anteriores redirigen a Territorio.
+- [x] Se verificó en Chrome la búsqueda de una persona, la localización de sus
+      predios vinculados y la apertura de un predio desde la misma vista. La ficha
+      usa las relaciones vigentes y muestra una indicación si falta ubicación.
+      Las geometrías originales y las rutas documentales se conservaron.
+- [x] Servicios abre el turno y la ficha del participante dentro del programa.
+      Una visita sintética sin peso registrada en Servicios apareció en la misma
+      ficha, en Actividad y en Resultados. Se probó la actualización de la inscripción,
+      el rechazo de una edición desactualizada y el archivo reversible. El archivo
+      cambia el padrón al cierre y conserva las visitas del periodo.
+- [x] Validación en Docker local para escritorio, tableta y móvil. La suite
+      `bagua-mvp.spec.ts` aprobó 10 casos. Se omitieron dos repeticiones móviles
+      del contrato de escritura que se ejecutó en escritorio. Se aprobaron también
+      183 pruebas unitarias, 15 casos del Worker con SQLite, lint y compilación.
+      Las capturas locales están en `artifacts/informes/territorio-integrado/`.
+- [~] Cloudflare compiló y pasó `wrangler deploy --dry-run`. La migración D1
+  `0016_ajustes_participacion_web.sql` se probó en SQLite. La publicación de
+  este incremento sigue pendiente. La edición de turnos y la revisión
+  espacial formal se verifican en Docker.
+
+## Presentación privada actualizada en Cloudflare · 10/12/2026
+
+- [x] `main` publicó el commit `594d4e38e91d0ad28e73e3e8229faa2b94c08a42` mediante
+      [GitHub Actions](https://github.com/xzero11x/webgis-residuos/actions/runs/48627837657).
+      El enlace privado devolvió esa revisión. Sin sesión, la página redirigió a
+      Ingresar y la API respondió 401.
+- [x] Con acceso real en escritorio y móvil se verificaron la ficha simplificada
+      de Ruta 1001 y sus horarios. También se comprobaron el padrón con registros,
+      participantes, Resultados, descarga CSV, consulta de horario en mapa y el
+      padrón activo de Mi jornada.
+- [~] Cloudflare utiliza su D1 de prueba y sus cuentas de acceso existentes.
+  La edición de turnos, la administración de usuarios del MVP, la importación
+  genérica de predios y las revisiones de campo siguen disponibles en Docker.
+
 ## Prueba de uso y ajuste del MVP · 10/12/2026
 
 - La ficha de rutas mostraba detalles de cartografía que desplazaban los horarios.

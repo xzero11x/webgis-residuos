@@ -12,8 +12,19 @@ const space =
 // eslint-disable-next-line react-refresh/only-export-components -- redirect used only by this route table
 function PreviousAddress() {
   const { pathname, search } = useLocation();
-  const next = pathname.replace('/expedientes', '/padron').replace('/operacion', '/servicios');
-  return <Navigate to={`${next}${search}`} replace />;
+  if (pathname.endsWith('/operacion'))
+    return <Navigate to={`/bagua-master/servicios${search}`} replace />;
+  const query = new URLSearchParams(search);
+  const [, kind, id] = pathname.split('/').filter(Boolean).slice(1);
+  if (id && (kind === 'predio' || kind === 'persona')) query.set(kind, decodeURIComponent(id));
+  if (
+    pathname.endsWith('/mapa') &&
+    !query.get('predio') &&
+    !query.get('persona') &&
+    !query.get('ruta')
+  )
+    query.set('composicion', 'mapa');
+  return <Navigate to={`/bagua-master/territorio?${query}`} replace />;
 }
 
 const bagua = '/bagua-master';
@@ -32,26 +43,8 @@ const routes: RouteObject[] =
           children: [
             { index: true, element: null },
             {
-              path: 'mapa',
-              lazy: space(() => import('@/features/product/explore-route'), 'ExploreRoute'),
-            },
-            {
-              path: 'padron',
-              lazy: space(() => import('@/features/product/expedientes'), 'ExpedientesPage'),
-            },
-            {
-              path: 'padron/predio/:id',
-              lazy: space(
-                () => import('@/features/product/expediente-predio'),
-                'ExpedientePredioPage',
-              ),
-            },
-            {
-              path: 'padron/persona/:id',
-              lazy: space(
-                () => import('@/features/product/expediente-persona'),
-                'ExpedientePersonaPage',
-              ),
+              path: 'territorio',
+              lazy: space(() => import('@/features/product/territory'), 'Territory'),
             },
             {
               path: 'servicios/*',
@@ -79,6 +72,8 @@ const routes: RouteObject[] =
               lazy: space(() => import('@/features/product/spaces'), 'CuentaPage'),
             },
             { path: 'expedientes/*', element: <PreviousAddress /> },
+            { path: 'padron/*', element: <PreviousAddress /> },
+            { path: 'mapa', element: <PreviousAddress /> },
             { path: 'operacion', element: <PreviousAddress /> },
             { path: '*', element: <Navigate to={bagua} replace /> },
           ],

@@ -36,8 +36,10 @@ caracteres o más. El aprovisionamiento genera una contraseña larga por defecto
 `--corta` genera seis caracteres para un ensayo local. Mantén
 `BAGUA_ACCESO_LIBRE=false` para probar la separación real por roles.
 
-La oficina y Gerencia entran a **Servicios** y tienen **Padrón**, **Mapa** y
-**Resultados**. El operario entra a **Mi jornada**. Administración técnica gestiona
+Oficina entra a **Predios y personas** y Gerencia entra a **Resultados**.
+La ficha incluye el mapa y la etiqueta QR. En **Recolección** puedes cambiar
+un horario o registrar una visita desde la lista del programa. El operario
+entra a **Mi jornada**. Administración técnica gestiona
 cuentas, roles, catálogos y auditoría desde el menú de cuenta. El QR abre la misma
 visita de campo por detrás de la sesión.
 

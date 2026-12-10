@@ -523,7 +523,7 @@ function Campo({ user }: { user: User }) {
             <div className="pr-segmented" role="group" aria-label="Servicio">
               {(['organicos', 'reciclables'] as Kind[]).map((k) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                  {k === 'organicos' ? 'Orgánicos' : 'Aprovechables'}
+                  {k === 'organicos' ? 'Orgánicos' : 'Reciclaje'}
                 </button>
               ))}
             </div>
@@ -634,7 +634,7 @@ function Campo({ user }: { user: User }) {
                     participaciones: [
                       {
                         ...qrCached,
-                        servicio: kind === 'organicos' ? 'Orgánicos' : 'Aprovechables',
+                        servicio: kind === 'organicos' ? 'Orgánicos' : 'Reciclaje',
                         tipo: kind,
                         programadoHoy: true,
                       },

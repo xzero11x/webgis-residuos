@@ -37,15 +37,19 @@ test.describe('MVP en un destino local con datos sintéticos', () => {
   test.skip(!enabled, 'Requiere BAGUA_MVP_E2E=1 y una cuenta local mvp-admin.');
   test.use({ actionTimeout: 10_000 });
 
-  test('inicio, cuatro espacios, padrón, mapa, resultados y permisos de oficina', async ({
+  test('Territorio coordina padrón, mapa y rutas con permisos de oficina', async ({
     page,
     request,
   }) => {
     await localOnly(request);
     await enter(page, 'mvp-admin', adminPassword());
-    await expect(page.getByRole('heading', { name: 'Servicios', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recolección', exact: true })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Espacios de trabajo' });
-    await expect(nav.getByRole('link')).toHaveText(['Servicios', 'Padrón', 'Mapa', 'Resultados']);
+    await expect(nav.getByRole('link')).toHaveText([
+      'Predios y personas',
+      'Recolección',
+      'Resultados',
+    ]);
     await page.getByRole('button', { name: 'Cuenta de mvp-admin' }).click();
     await page.getByRole('menuitem', { name: 'Administración' }).click();
     await expect(page.getByRole('heading', { name: 'Usuarios y roles' })).toBeVisible();
@@ -65,11 +69,24 @@ test.describe('MVP en un destino local con datos sintéticos', () => {
     await page.getByRole('button', { name: 'Cuenta de mvp-admin' }).click();
     await page.getByRole('menuitem', { name: 'Salir' }).click();
     await enter(page, office, password, false);
-    await expect(page.getByRole('heading', { name: 'Servicios', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Predios y personas', exact: true }),
+    ).toBeVisible();
     expect((await page.request.get(`${api}/usuarios`)).status()).toBe(403);
-    await nav.getByRole('link', { name: 'Padrón' }).click();
+    await nav.getByRole('link', { name: 'Predios y personas' }).click();
     await expect(page.getByRole('heading', { name: 'Padrón municipal' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Predios' })).toBeVisible();
+    const directory = page.locator('.tr-regions');
+    const showMap = page.getByRole('button', { name: 'Ver mapa', exact: true });
+    await directory.evaluate((node) => {
+      node.scrollTop = 360;
+    });
+    const scrolled = await directory.evaluate((node) => node.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    await showMap.click();
+    await page.getByRole('button', { name: 'Volver a predios' }).click();
+    await expect(page.getByRole('table', { name: 'Predios' })).toBeVisible();
+    await expect.poll(() => directory.evaluate((node) => node.scrollTop)).toBe(scrolled);
     await page.getByRole('button', { name: 'Importar', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Importar al padrón' })).toBeVisible();
     const importDialog = page.getByRole('dialog', { name: 'Importar al padrón' });
@@ -98,23 +115,51 @@ test.describe('MVP en un destino local con datos sintéticos', () => {
     await padronSearch.fill(parcel.codigo);
     await page.getByRole('row').filter({ hasText: parcel.codigo }).first().click();
     await expect(page.getByRole('heading', { name: parcel.direccion, exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Ver en el mapa', exact: true })).toHaveCount(1);
-    await page.getByLabel('Ruta de navegación').getByRole('link', { name: 'Padrón' }).click();
-    await expect(padronSearch).toHaveValue(parcel.codigo);
-    await nav.getByRole('link', { name: 'Mapa' }).click();
+    const dossier = page.url();
+    await expect(page.getByRole('heading', { name: 'Personas vinculadas' })).toBeVisible();
+    await expect(page.locator('.pr-predio-record details')).toHaveCount(0);
+    const qr = page.getByRole('button', { name: 'Abrir etiqueta QR del predio' });
+    await expect(qr).toBeVisible();
+    await qr.focus();
+    await qr.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Etiqueta QR', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(qr).toBeFocused();
+    await page.getByRole('button', { name: 'Historial y otros datos' }).click();
+    await expect(page.getByRole('dialog', { name: 'Historial y otros datos' })).toBeVisible();
+    await expect(page).toHaveURL(dossier);
+    await page.getByRole('button', { name: 'Cerrar panel' }).click();
+    const expandMap = page.getByRole('button', { name: 'Ampliar mapa' });
+    if (await expandMap.count()) await expandMap.click();
+    else await showMap.click();
     await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Centrar en Bagua' })).toBeEnabled();
+    await expect(page.locator('.bm-predio-marker')).toHaveCount(1);
+    const map = page.getByTestId('bagua-master-map');
+    await expect(map).toHaveAttribute('data-idle', 'true');
+    await page.getByRole('button', { name: 'Acercar', exact: true }).click();
+    await expect(map).toHaveAttribute('data-idle', 'true');
+    const zoomed = await map.getAttribute('data-zoom');
+    await page.getByRole('button', { name: 'Volver a la ficha' }).click();
+    await expect(page.getByRole('heading', { name: parcel.direccion, exact: true })).toBeVisible();
+    if (await expandMap.count()) await expandMap.click();
+    else await showMap.click();
+    await expect(map).toHaveAttribute('data-zoom', zoomed!);
     await expect(page.getByRole('button', { name: /Vista 3D/ })).toHaveCount(0);
-    await page.getByRole('combobox', { name: /buscar predio, persona/i }).fill(parcel.codigo);
+    await page.getByRole('combobox', { name: /buscar nombre, dirección/i }).fill(parcel.codigo);
     await page.getByRole('option').filter({ hasText: parcel.codigo }).first().click();
-    await expect(page).toHaveURL(new RegExp(`/bagua-master/mapa\\?predio=${parcel.id}`));
-    await expect(page.getByText(parcel.direccion, { exact: true }).first()).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/bagua-master/territorio\\?.*predio=${parcel.id}`));
+    await expect(page.getByRole('heading', { name: parcel.direccion, exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Volver a predios' }).click();
+    await expect(padronSearch).toHaveValue(parcel.codigo);
+    await showMap.click();
     await page.getByTestId('bm-rutas-boton').click();
     await page.getByTestId('bm-ruta-MUN-1001').click();
-    const routeSummary = page.getByTestId('bm-ruta-ficha');
-    await expect(routeSummary.getByText('Sectores', { exact: true })).toBeVisible();
+    await expect(map).toHaveAttribute('data-ruta-seleccionada', 'MUN-1001');
+    await page.getByRole('button', { name: 'Volver a la ficha' }).click();
+    const routeSummary = page.getByTestId('op-programacion');
     await expect(
-      routeSummary.getByRole('link', { name: 'Ver programación' }).first(),
+      routeSummary.getByRole('button', { name: 'Cambiar programación' }).first(),
     ).toBeVisible();
     await expect(routeSummary).not.toContainText(/DWG|CRS|Longitud de trazos|Georreferenciada/i);
     await nav.getByRole('link', { name: 'Resultados' }).click();
@@ -204,6 +249,101 @@ test.describe('MVP en un destino local con datos sintéticos', () => {
         })
       ).status(),
     ).toBe(204);
+  });
+
+  test('Servicios, ficha territorial y Resultados comparten la visita y su inscripción', async ({
+    page,
+    request,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'El contrato de escritura se verifica una vez.');
+    await localOnly(request);
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+    const code = `INT-${randomBytes(5).toString('hex').toUpperCase()}`;
+    const address = `Predio sintético de integración ${code}`;
+    const sector = `Ensayo ${code}`;
+    const created = await request.post(`${api}/predios`, {
+      headers,
+      data: { codigo: code, direccion: address, sector },
+    });
+    expect(created.status()).toBe(201);
+    const { id: predio } = await created.json();
+    const catalog = await request.get(`${api}/catalogos`);
+    const service = (await catalog.json()).servicios.find(
+      (s: { codigo: string }) => s.codigo === 'SIM-ORGANICOS',
+    );
+    const enrolled = await request.post(`${api}/predios/${predio}/participaciones`, {
+      headers,
+      data: {
+        servicioId: service.id,
+        periodo: { desde: date, evidencia: 'Prueba sintética de integración' },
+      },
+    });
+    expect(enrolled.status()).toBe(201);
+    const { id: membership } = await enrolled.json();
+    await page.goto(`${base}/servicios/organicos`);
+    await enter(page, 'mvp-admin', adminPassword(), false);
+    const search = page.getByRole('searchbox', { name: 'Buscar participante' });
+    await search.fill(code);
+    await page.getByRole('link', { name: address }).click();
+    const detail = page.getByRole('dialog', { name: 'Predio', exact: true });
+    await expect(detail.getByRole('heading', { name: address })).toBeVisible();
+    await detail.getByRole('button', { name: 'Editar inscripción' }).click();
+    const edit = page.getByRole('dialog', { name: 'Editar inscripción' });
+    await edit.getByLabel('Sector del programa').fill(sector);
+    await edit.getByRole('button', { name: 'Guardar inscripción' }).click();
+    await expect(edit).toHaveCount(0);
+    await expect(detail.getByText('Inscripción actualizada.')).toBeVisible();
+    const stale = await request.put(`${api}/participantes/${membership}`, {
+      headers,
+      data: {
+        servicio: 'organicos',
+        antes: { zona: null, habitantes: null },
+        cambios: { zona: 'Otra zona', habitantes: null },
+      },
+    });
+    expect(stale.status()).toBe(409);
+    await detail.getByRole('button', { name: 'Cerrar panel' }).click();
+    await page.getByRole('button', { name: `Registrar visita en ${address}` }).click();
+    const visit = page.getByRole('dialog', { name: /Registrar visita/ });
+    await visit.getByRole('radio', { name: 'Entregó', exact: true }).check();
+    await expect(visit.locator('input[inputmode="decimal"]')).toHaveCount(0);
+    await visit.getByRole('button', { name: 'Guardar visita' }).click();
+    await expect(visit).toHaveCount(0);
+    await expect(search).toHaveValue(code);
+    await expect(page.getByRole('listitem').filter({ hasText: address })).toContainText('Entregó');
+    await page.getByRole('link', { name: address, exact: true }).click();
+    await expect(detail.getByText('1 de 1 visitas con entrega')).toBeVisible();
+    await detail.getByRole('button', { name: 'Cerrar panel' }).click();
+    await page.getByRole('button', { name: 'Actividad', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Sector', exact: true }).selectOption(sector);
+    await expect(page.getByRole('row').filter({ hasText: address })).toContainText('Entregó');
+    await page.getByRole('link', { name: 'Resultados' }).click();
+    await page.getByRole('combobox', { name: 'Programa', exact: true }).selectOption('organicos');
+    await page.getByRole('combobox', { name: 'Sector', exact: true }).selectOption(sector);
+    await page.getByRole('button', { name: /^Visitas registradas/ }).click();
+    await expect(page.getByRole('row').filter({ hasText: address })).toContainText('Entregó');
+    const report = async () =>
+      (
+        await request.get(
+          `${api}/resultados/participacion?${new URLSearchParams({
+            servicio: 'organicos',
+            desde: date,
+            hasta: date,
+            sector,
+          })}`,
+        )
+      ).json();
+    expect(await report()).toMatchObject({ inscritos: 1, visitas: 1, entrego: 1, kg: null });
+    const changeArchive = (archivado: boolean, version: number) =>
+      request.post(`${api}/predios/${predio}/archivo`, {
+        headers,
+        data: { archivado, version, motivo: 'Prueba de archivo reversible en Resultados' },
+      });
+    const archived = await changeArchive(true, 1);
+    expect(archived.status()).toBe(200);
+    expect(await report()).toMatchObject({ inscritos: 0, visitas: 1, entrego: 1 });
+    expect((await changeArchive(false, (await archived.json()).version)).status()).toBe(200);
+    expect(await report()).toMatchObject({ inscritos: 1, visitas: 1, entrego: 1 });
   });
 
   test('operario registra por QR sin conexión y la visita llega a la API sin duplicados', async ({

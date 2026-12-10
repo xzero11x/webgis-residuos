@@ -16,9 +16,9 @@ export async function findPeople(database, q, limit = 50) {
       `SELECT id,codigo,nombre,tipo,${origin},
     (SELECT count(DISTINCT v.predio_id) FROM vinculo_predio_actual v WHERE v.persona_id=p.id) AS predios
     FROM persona_web p WHERE instr(lower(codigo),lower(?))>0 OR instr(lower(nombre),lower(?))>0
-      OR ?='' ORDER BY (codigo=? COLLATE NOCASE) DESC,nombre,id LIMIT ?`,
+      OR documento=? OR ?='' ORDER BY (codigo=? COLLATE NOCASE) DESC,nombre,id LIMIT ?`,
     )
-    .bind(q, q, q, q, limit)
+    .bind(q, q, /^(?:\d{8}|\d{11})$/.test(q) ? q : null, q, q, limit)
     .all();
   return results.map((p) => ({ ...p, sintetica: true }));
 }
@@ -45,7 +45,7 @@ async function personDossier(database, id) {
       .bind(id),
     database
       .prepare(
-        `SELECT v.id,v.tipo,v.desde,v.hasta,v.evidencia,p.id AS predio_id,p.codigo,p.direccion,p.sector,p.estado_ubicacion,p.archivado
+        `SELECT v.id,v.tipo,v.desde,v.hasta,v.evidencia,p.id AS predio_id,p.codigo,p.direccion,p.sector,p.estado_ubicacion,p.archivado,p.ubicacion
       FROM vinculo_predio_actual v JOIN predio p ON p.id=v.predio_id WHERE v.persona_id=?
       ORDER BY v.desde DESC,v.id LIMIT 100`,
       )
@@ -53,7 +53,7 @@ async function personDossier(database, id) {
     database
       .prepare(
         `SELECT r.id,r.tipo,r.desde,r.hasta,r.evidencia,u.id AS unidad_id,u.codigo AS unidad_codigo,
-      u.nombre AS unidad_nombre,u.tipo AS unidad_tipo,u.activa AS unidad_activa,p.id AS predio_id,p.codigo,p.direccion,p.archivado
+      u.nombre AS unidad_nombre,u.tipo AS unidad_tipo,u.activa AS unidad_activa,p.id AS predio_id,p.codigo,p.direccion,p.archivado,p.ubicacion
       FROM relacion_unidad_web r JOIN unidad_web u ON u.id=r.unidad_id JOIN predio p ON p.id=u.predio_id
       WHERE r.persona_id=? ORDER BY r.desde DESC,r.id LIMIT 101`,
       )
@@ -63,14 +63,17 @@ async function personDossier(database, id) {
   if (!persona) return missing();
   return json({
     persona: { ...persona, sintetica: true },
-    vinculos: links.results.map((v) => ({ ...v, archivado: Boolean(v.archivado) })),
-    unidades: units.results
-      .slice(0, 100)
-      .map((u) => ({
-        ...u,
-        archivado: Boolean(u.archivado),
-        unidad_activa: Boolean(u.unidad_activa),
-      })),
+    vinculos: links.results.map((v) => ({
+      ...v,
+      archivado: Boolean(v.archivado),
+      ubicacion: JSON.parse(v.ubicacion),
+    })),
+    unidades: units.results.slice(0, 100).map((u) => ({
+      ...u,
+      archivado: Boolean(u.archivado),
+      ubicacion: JSON.parse(u.ubicacion),
+      unidad_activa: Boolean(u.unidad_activa),
+    })),
     masUnidades: units.results.length > 100,
     limite: 100,
   });

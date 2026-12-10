@@ -220,9 +220,13 @@ export function createGestionRouter(pool: Pool) {
       )
     ).rows[0];
     if (!person) throw new AppError(404, 'NOT_FOUND', 'Persona no encontrada.');
+    const location = `CASE WHEN p.estado_ubicacion<>'conflictiva' THEN coalesce(p.ubicacion,
+      (SELECT ST_AsGeoJSON(ST_PointOnSurface(e.geom))::jsonb FROM gestion.vinculo_espacial x
+         JOIN bagua_master.edificio e ON e.id=x.edificio_id
+         WHERE x.predio_id=p.id AND x.estado='confirmado' ORDER BY x.id LIMIT 1)) END AS ubicacion`;
     const links = (
       await pool.query(
-        `SELECT v.id,v.tipo,v.desde,v.hasta,v.evidencia,p.id AS predio_id,p.codigo,p.direccion,p.sector,p.estado_ubicacion,p.archivado
+        `SELECT v.id,v.tipo,v.desde,v.hasta,v.evidencia,p.id AS predio_id,p.codigo,p.direccion,p.sector,p.estado_ubicacion,p.archivado,${location}
       FROM gestion.vinculo v JOIN gestion.predio p ON p.id=v.predio_id WHERE v.persona_id=$1 ORDER BY v.desde DESC,v.id LIMIT 100`,
         [id],
       )
@@ -231,7 +235,7 @@ export function createGestionRouter(pool: Pool) {
       await pool.query(
         `SELECT r.id,r.tipo,r.desde,r.hasta,r.evidencia,u.id AS unidad_id,u.codigo AS unidad_codigo,
         u.nombre AS unidad_nombre,u.tipo AS unidad_tipo,u.activa AS unidad_activa,
-        p.id AS predio_id,p.codigo,p.direccion,p.archivado
+        p.id AS predio_id,p.codigo,p.direccion,p.archivado,${location}
         FROM gestion.relacion_unidad r JOIN gestion.unidad u ON u.id=r.unidad_id
         JOIN gestion.predio p ON p.id=u.predio_id
         WHERE r.persona_id=$1 ORDER BY r.desde DESC,r.id LIMIT 101`,
@@ -349,14 +353,15 @@ export function createGestionRouter(pool: Pool) {
           throw new AppError(400, 'INVALID_PERIOD', 'El cierre no puede ser anterior al inicio.');
         if (kind === 'participaciones') {
           const future = await c.query(
-            'SELECT 1 FROM gestion.entrega WHERE participacion_id=$1 AND fecha>$2 AND NOT anulada LIMIT 1',
+            `SELECT 1 FROM gestion.entrega WHERE participacion_id=$1 AND fecha>$2 AND NOT anulada
+             UNION ALL SELECT 1 FROM gestion.visita WHERE participacion_id=$1 AND fecha>$2 AND NOT anulada LIMIT 1`,
             [record, data.hasta],
           );
           if (future.rowCount)
             throw new AppError(
               409,
               'RECORDED_DELIVERIES',
-              'Existen entregas posteriores a esa fecha. Revisa el historial.',
+              'Existen visitas o entregas posteriores a esa fecha. Revisa el historial.',
             );
         }
         const after = (

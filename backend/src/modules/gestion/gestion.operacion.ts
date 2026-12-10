@@ -101,10 +101,10 @@ export function createOperationRouter(
     const found = (
       await pool.query(
         `SELECT p.id,
-           coalesce(ST_SetSRID(ST_GeomFromGeoJSON(p.ubicacion::text),4326),
+           CASE WHEN p.estado_ubicacion<>'conflictiva' THEN coalesce(ST_SetSRID(ST_GeomFromGeoJSON(p.ubicacion::text),4326),
              (SELECT ST_PointOnSurface(e.geom) FROM gestion.vinculo_espacial v
                 JOIN bagua_master.edificio e ON e.id=v.edificio_id
-               WHERE v.predio_id=p.id AND v.estado='confirmado' LIMIT 1)) AS punto
+               WHERE v.predio_id=p.id AND v.estado='confirmado' ORDER BY v.id LIMIT 1)) END AS punto
          FROM gestion.predio p WHERE p.id=$1`,
         [id],
       )
@@ -143,6 +143,7 @@ export function createOperationRouter(
                 count(v.id) FILTER (WHERE NOT v.anulada AND v.resultado='entrego')::int AS entregas,
                 max(v.fecha) FILTER (WHERE NOT v.anulada)::text AS "ultimaVisita",
                 (SELECT coalesce(sum(e.cantidad),0)::float8 FROM gestion.entrega e
+                  JOIN gestion.visita origen ON origen.id=e.visita_id AND NOT origen.anulada
                   WHERE e.participacion_id=a.id AND NOT e.anulada AND e.unidad='kg') AS kg,
                 (SELECT coalesce(json_agg(x ORDER BY x.fecha DESC),'[]') FROM (
                    SELECT v2.id,v2.fecha::text,v2.resultado,v2.observaciones,

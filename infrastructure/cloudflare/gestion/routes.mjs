@@ -12,6 +12,7 @@ import { serveRoute } from './recorrido.mjs';
 import { enroll } from './enroll.mjs';
 import { serveWeighing } from './weighing.mjs';
 import { serveNotices } from './notices.mjs';
+import { editParticipant } from './participants.mjs';
 
 const roleGuard =
   "EXISTS(SELECT 1 FROM cuenta WHERE id = ? AND activa = 1 AND rol = 'administrador')";
@@ -156,7 +157,16 @@ export async function serveManagement(request, env, actor) {
   if (readOnly && path === '/resultados/operacion')
     return test ? operationalResults(database) : fixtureBlocked();
   if (readOnly && path === '/participantes')
-    return test ? listParticipants(database, url) : fixtureBlocked();
+    return test
+      ? listParticipants(
+          database,
+          url,
+          ['administrador', 'gerencia', 'registro'].includes(actor.rol),
+        )
+      : fixtureBlocked();
+  const membership = /^\/participantes\/([^/]+)$/.exec(path);
+  if (request.method === 'PUT' && membership)
+    return test ? editParticipant(request, database, actor, membership[1]) : fixtureBlocked();
   if (readOnly && path === '/resultados/participacion')
     return test ? participationResults(database, url) : fixtureBlocked();
   const catalog = /^\/catalogos\/(configuracion|servicios|materiales)(?:\/([^/]+))?$/.exec(path);

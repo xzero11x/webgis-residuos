@@ -87,8 +87,8 @@ test.describe('Operación del servicio de residuos', () => {
     );
     await page.goto('/bagua-master?explorar=rutas');
     await page.getByTestId('bm-ruta-MUN-1001').click();
-    await expect(page.getByTestId('bm-ruta-programas')).toContainText('Convencional');
-    await expect(page.getByTestId('bm-ruta-programas')).toContainText('Reciclables');
+    await expect(page.getByTestId('bm-ruta-programas')).toContainText('Basura común');
+    await expect(page.getByTestId('bm-ruta-programas')).toContainText('Reciclaje');
   });
 
   test('el expediente muestra horario y participación con historial de visitas', async ({
@@ -101,7 +101,7 @@ test.describe('Operación del servicio de residuos', () => {
     await page.goto(`/bagua-master/expedientes/predio/${predio.id}`);
     const section = page.getByTestId('pr-operacion');
     await expect(section).toContainText('Horario de recolección en este predio');
-    await expect(section.getByTestId('bm-horario')).toContainText('Convencional');
+    await expect(section.getByTestId('bm-horario')).toContainText('Basura común');
     await expect(section.getByTestId('pr-participacion').first()).toContainText(
       'de visitas con entrega',
     );

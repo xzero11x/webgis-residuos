@@ -422,3 +422,37 @@
   color: var(--foreground);
   text-decoration: none;
 }
+.qr-predio-atajo {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.qr-predio-atajo:hover {
+  background: var(--surface-subtle);
+}
+.qr-predio-atajo:focus-visible {
+  outline: 2px solid #2764a2;
+  outline-offset: 3px;
+}
+
+.qr-predio-atajo > span:first-child {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+}
+
+.qr-predio-atajo .qr-svg {
+  width: clamp(84px, 7.5vw, 116px);
+  height: auto;
+}

@@ -36,10 +36,12 @@ export function Empadronar({
   open,
   onClose,
   initialKind,
+  fixedKind = false,
 }: {
   open: boolean;
   onClose: () => void;
   initialKind: Kind;
+  fixedKind?: boolean;
 }) {
   return (
     <Sheet
@@ -48,12 +50,20 @@ export function Empadronar({
       description="Empadronamiento en el programa de segregación"
       onClose={onClose}
     >
-      {open && <EnrollForm initialKind={initialKind} onClose={onClose} />}
+      {open && <EnrollForm initialKind={initialKind} fixedKind={fixedKind} onClose={onClose} />}
     </Sheet>
   );
 }
 
-function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () => void }) {
+function EnrollForm({
+  initialKind,
+  fixedKind,
+  onClose,
+}: {
+  initialKind: Kind;
+  fixedKind: boolean;
+  onClose: () => void;
+}) {
   const client = useQueryClient();
   const [kind, setKind] = useState<Kind>(initialKind);
   const [generator, setGenerator] = useState<Generator>('domiciliario');
@@ -320,15 +330,21 @@ function EnrollForm({ initialKind, onClose }: { initialKind: Kind; onClose: () =
         )}
       </section>
       <section>
-        <p className="op-subtitulo">2. Programa</p>
+        <p className="op-subtitulo">
+          {fixedKind
+            ? `2. Inscripción en ${kind === 'organicos' ? 'Orgánicos' : 'Reciclaje'}`
+            : '2. Programa'}
+        </p>
         <div className="pd-paso">
-          <div className="pr-segmented" role="group" aria-label="Programa">
-            {(['organicos', 'reciclables'] as Kind[]).map((k) => (
-              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                {k === 'organicos' ? 'Orgánicos' : 'Aprovechables'}
-              </button>
-            ))}
-          </div>
+          {!fixedKind && (
+            <div className="pr-segmented" role="group" aria-label="Programa">
+              {(['organicos', 'reciclables'] as Kind[]).map((k) => (
+                <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                  {k === 'organicos' ? 'Orgánicos' : 'Reciclaje'}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="pr-segmented" role="group" aria-label="Tipo">
             {(['domiciliario', 'no_domiciliario'] as Generator[]).map((g) => (
               <button

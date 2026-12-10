@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, ClipboardPlus, MapPinned, Pencil, SlidersHorizontal } from 'lucide-react';
+import { Building2, ClipboardPlus, Clock3, History, Pencil, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
 import { usesCloudflareSession } from '@/config/env';
-import { management, showDay, type Detail, type Predio, type User } from '@/features/gestion/api';
+import { management, showDay, type Predio, type User } from '@/features/gestion/api';
 import { PredioDetail } from '@/features/gestion/detail';
 import { PredioArchive } from '@/features/gestion/predio-archive';
 import { PredioForm } from '@/features/gestion/predio-form';
@@ -13,15 +13,14 @@ import { historyLabels } from '@/features/gestion/labels';
 import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
 import { ActivityComposer } from '@/features/bagua-master/components/activity-composer';
 import '@/features/gestion/gestion.css';
-import {
-  confirmedLinkCenter,
-  useSpatialLinks,
-} from '@/features/bagua-master/components/spatial-links';
-import { LocationMiniMap } from './location-minimap';
 import { OperacionPredio } from './operacion-predio';
 import { QrPredio } from '@/features/qr/qr-predio';
 import { Sheet } from './sheet';
-import { SessionGate } from './session';
+import { territoryHref } from './territory-links';
+import { predioQuery } from './territory-data';
+import { limaToday } from '@/features/operacion/tipos';
+import type { Kind } from './delivery-form';
+import './predio-record.css';
 
 interface UnitRow {
   id: string;
@@ -42,27 +41,46 @@ const period = (from: string, to: string | null) =>
   `${showDay(from)} ${to ? `– ${showDay(to)}` : '· sin fecha de cierre'}`;
 const kind = (value: string) => value.replace(/_/g, ' ');
 
-export function ExpedientePredioPage() {
-  const { id = '' } = useParams();
-  return <SessionGate>{(user) => <Dossier key={id} id={id} user={user} />}</SessionGate>;
+function RecordSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className="pr-record-section" aria-labelledby={`${id}-titulo`}>
+      <h2 id={`${id}-titulo`}>{title}</h2>
+      {children}
+    </section>
+  );
 }
 
-type SheetKind = null | 'gestionar' | 'editar' | 'entrega';
+type SheetKind = null | 'gestionar' | 'editar' | 'entrega' | 'datos';
 
-function Dossier({ id, user }: { id: string; user: User }) {
+export function PredioRecord({
+  id,
+  user,
+  personHref,
+  unitHref,
+  program,
+}: {
+  id: string;
+  user: User;
+  personHref?: (id: string) => string;
+  unitHref?: (id: string) => string;
+  program?: Kind;
+}) {
   const [params, setParams] = useSearchParams();
-  const { state: padronState } = useLocation();
   const client = useQueryClient();
   const edits = useWorkspaceEdits();
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosenSheet, setSheet] = useState<SheetKind>(null);
   const [notice, setNotice] = useState('');
   const [showAll, setShowAll] = useState(false);
-  const query = useQuery({
-    queryKey: ['gestion', 'predio', id],
-    queryFn: ({ signal }) => management<Detail>(`/predios/${id}`, 'GET', undefined, signal),
-    retry: false,
-  });
+  const query = useQuery(predioQuery(id));
   const units = useQuery({
     queryKey: ['gestion', 'unidades', id],
     queryFn: ({ signal }) =>
@@ -70,7 +88,6 @@ function Dossier({ id, user }: { id: string; user: User }) {
     enabled: query.isSuccess,
     retry: false,
   });
-  const spatial = useSpatialLinks(usesCloudflareSession ? '' : id);
   const mutation = useMutation({
     mutationFn: ({
       path,
@@ -161,13 +178,7 @@ function Dossier({ id, user }: { id: string; user: User }) {
               ? 'Puede haber sido archivado o el enlace es antiguo. Búscalo de nuevo por código o dirección.'
               : 'Revisa tu conexión e inténtalo nuevamente.'}
             <div style={{ marginTop: 10 }}>
-              {missing ? (
-                <Button asChild variant="outline">
-                  <Link to="/bagua-master/padron" state={padronState}>
-                    Volver al padrón
-                  </Link>
-                </Button>
-              ) : (
+              {!missing && (
                 <Button variant="outline" onClick={() => void query.refetch()}>
                   Reintentar
                 </Button>
@@ -179,27 +190,16 @@ function Dossier({ id, user }: { id: string; user: User }) {
     );
   }
 
-  const adminPoint = p.ubicacion?.coordinates ?? null;
-  const linkedPoint = adminPoint ? null : confirmedLinkCenter(spatial.data?.items);
-  const point = adminPoint ?? linkedPoint;
-  const activeDeliveries = data.entregas.filter((entry) => !entry.anulada).length;
-  const unitCount = units.data?.items.filter((unit) => unit.activa).length;
   const visible = showAll ? timeline : timeline.slice(0, 8);
-  const mapHref = `/bagua-master/mapa?predio=${p.id}`;
-  const goTo = (anchor: string) =>
-    document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const today = limaToday();
+  const activeLinks = data.personas.filter(
+    ({ desde, hasta }) => desde.slice(0, 10) <= today && (!hasta || hasta.slice(0, 10) >= today),
+  );
+  const people = [...activeLinks, ...data.personas.filter((link) => !activeLinks.includes(link))];
 
   return (
-    <div className="pr-page pr-embed">
+    <div className="pr-page pr-embed pr-predio-record">
       <div className="pr-container">
-        <nav className="pr-breadcrumb" aria-label="Ruta de navegación">
-          <Link to="/bagua-master/padron" state={padronState}>
-            Padrón
-          </Link>
-          <span aria-hidden="true">/</span>
-          <span>Predio {p.codigo}</span>
-        </nav>
-
         {notice && (
           <p className="pr-notice is-info" role="status" style={{ marginBottom: 16 }}>
             {notice}
@@ -207,312 +207,216 @@ function Dossier({ id, user }: { id: string; user: User }) {
         )}
         {p.archivado && (
           <p className="pr-notice" role="status" style={{ marginBottom: 16 }}>
-            Predio archivado · solo consulta. Motivo: {p.motivo_archivo ?? 'sin motivo registrado'}.
+            Motivo de archivo: {p.motivo_archivo ?? 'sin motivo registrado'}.
           </p>
         )}
 
-        <div className="pr-dossier-hero">
-          <section className="pr-card pr-dossier-id" aria-labelledby="dossier-title">
-            <div>
-              <p className="pr-eyebrow">Expediente de predio</p>
-              <h1 id="dossier-title" ref={heading} tabIndex={-1}>
-                {p.direccion}
-              </h1>
-              <p>
-                Predio {p.codigo}
-                {p.sector ? ` · ${p.sector}` : ''}
-              </p>
-              <div className="pr-chips" style={{ marginTop: 14 }}>
-                {p.uso && <span className="pr-chip">{p.uso}</span>}
-                {p.sintetica && <span className="pr-chip is-violet">Registro sintético</span>}
-                {p.archivado && <span className="pr-chip is-warn">Archivado</span>}
-              </div>
+        <header className="pr-record-header">
+          <div className="pr-record-identity">
+            <h1 id="dossier-title" ref={heading} tabIndex={-1}>
+              {p.direccion}
+            </h1>
+            <p>
+              Predio {p.codigo}
+              {p.sector ? ` · ${p.sector}` : ''}
+              {p.uso ? ` · ${p.uso}` : ''}
+            </p>
+            <div className="pr-chips">
+              {p.sintetica && <span className="pr-chip is-violet">Registro sintético</span>}
+              {p.archivado && <span className="pr-chip is-warn">Archivado</span>}
             </div>
-            <div className="pr-actions">
-              <Button asChild>
-                <Link to={mapHref}>
-                  <MapPinned /> Ver en el mapa
-                </Link>
-              </Button>
-              {editable && !usesCloudflareSession && (
-                <Button variant="outline" onClick={() => setSheet('entrega')}>
-                  <ClipboardPlus /> Registrar entrega
-                </Button>
-              )}
-              {editable && (
-                <Button variant="outline" onClick={() => setSheet('gestionar')}>
-                  <SlidersHorizontal /> Gestionar relaciones
-                </Button>
-              )}
-              {editable && (
-                <Button variant="ghost" onClick={() => setSheet('editar')}>
-                  <Pencil /> Editar ficha
-                </Button>
-              )}
-              {['administrador', 'gerencia'].includes(user.rol) && <PredioArchive predio={p} />}
-            </div>
-          </section>
-          <LocationMiniMap
-            point={point}
-            state={p.estado_ubicacion}
-            code={p.codigo}
-            viaLink={!!linkedPoint}
+          </div>
+          <QrPredio
+            predioId={p.id}
+            direccion={p.direccion}
+            sector={p.sector ?? null}
+            editable={editable}
           />
-        </div>
+          <div className="pr-actions">
+            {editable && (
+              <Button variant="outline" onClick={() => setSheet('editar')}>
+                <Pencil /> Editar datos
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => setSheet('datos')}>
+              <History /> Historial y otros datos
+            </Button>
+          </div>
+        </header>
 
-        <div className="pr-card pr-stats" role="group" aria-label="Resumen del expediente">
-          <button type="button" className="pr-stat" onClick={() => goTo('personas')}>
-            <span className="pr-stat-value">
-              {data.personasPermitidas ? data.personas.length : '—'}
-            </span>
-            <span className="pr-stat-label">
-              {data.personasPermitidas ? 'Personas relacionadas' : 'Personas · acceso restringido'}
-            </span>
-          </button>
-          <button type="button" className="pr-stat" onClick={() => goTo('unidades')}>
-            <span className="pr-stat-value">{unitCount ?? '…'}</span>
-            <span className="pr-stat-label">Unidades y secciones</span>
-          </button>
-          <button type="button" className="pr-stat" onClick={() => goTo('servicios')}>
-            <span className="pr-stat-value">{data.asignaciones.length}</span>
-            <span className="pr-stat-label">Servicios asignados</span>
-          </button>
-          <button type="button" className="pr-stat" onClick={() => goTo('actividad')}>
-            <span className="pr-stat-value">{activeDeliveries}</span>
-            <span className="pr-stat-label">Entregas registradas</span>
-          </button>
-        </div>
-
-        <div className="pr-dossier-layout" style={{ marginTop: 28 }}>
-          <div>
-            <section
-              id="personas"
-              className="pr-section"
-              style={{ marginTop: 0 }}
-              aria-labelledby="h-personas"
-            >
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="h-personas">Personas relacionadas</h2>
-                  <p>Vínculos administrativos declarados; no acreditan propiedad legal.</p>
-                </div>
-              </div>
-              <div className="pr-card">
-                {!data.personasPermitidas ? (
-                  <div className="pr-empty">
-                    <strong>Acceso restringido</strong>
-                    Tu perfil consulta predios y servicios, no identidades personales.
-                  </div>
-                ) : !data.personas.length ? (
-                  <div className="pr-empty">
-                    <strong>Sin personas vinculadas</strong>
-                    Este predio aún no tiene un vínculo registrado.
-                  </div>
-                ) : (
-                  <ul className="pr-list">
-                    {data.personas.map((link) => (
-                      <li key={link.id}>
-                        <span className="pr-avatar-box" aria-hidden="true">
-                          {initials(link.nombre)}
-                        </span>
-                        <div className="pr-list-main">
-                          <strong>
-                            <Link
-                              className="pr-link"
-                              to={`/bagua-master/padron/persona/${link.persona_id}`}
-                            >
-                              {link.nombre}
-                            </Link>
-                          </strong>
-                          <span>
-                            {kind(link.tipo)} · {period(link.desde, link.hasta)}
-                          </span>
-                        </div>
-                        <span className={`pr-chip${link.hasta ? '' : ' is-info'}`}>
-                          {link.hasta ? 'Cerrado' : 'Vigente'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <section id="unidades" className="pr-section" aria-labelledby="h-unidades">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="h-unidades">Unidades y secciones</h2>
-                  <p>Subdivisiones administrativas del predio, sin límites cartográficos.</p>
-                </div>
-                {editable && (
-                  <Button size="sm" variant="outline" onClick={() => setSheet('gestionar')}>
-                    Gestionar
-                  </Button>
-                )}
-              </div>
-              <div className="pr-card">
-                {units.isPending ? (
-                  <div className="pr-empty" role="status">
-                    Cargando unidades…
-                  </div>
-                ) : !units.data?.items.length ? (
-                  <div className="pr-empty">
-                    <strong>Sin unidades registradas</strong>
-                    El predio se consulta como un solo registro.
-                  </div>
-                ) : (
-                  <ul className="pr-list">
-                    {units.data.items.map((unit) => (
-                      <li
-                        key={unit.id}
-                        aria-current={unitFocus === unit.id ? 'true' : undefined}
-                        style={
-                          unitFocus === unit.id
-                            ? { background: 'var(--status-verified-bg)' }
-                            : undefined
+        <div className="pr-record-details">
+          <section id="personas" className="pr-record-section" aria-labelledby="personas-titulo">
+            <header className="pr-record-section-head">
+              <h2 id="personas-titulo">
+                <Users size={18} aria-hidden="true" /> Personas vinculadas
+              </h2>
+              {editable && (
+                <Button size="sm" variant="ghost" onClick={() => setSheet('gestionar')}>
+                  {people.length ? 'Editar vínculos' : 'Vincular persona'}
+                </Button>
+              )}
+            </header>
+            {!data.personasPermitidas ? (
+              <p className="pr-record-empty">Acceso restringido para tu perfil.</p>
+            ) : !data.personas.length ? (
+              <p className="pr-record-empty">Aún no hay personas vinculadas a este predio.</p>
+            ) : (
+              <ul className="pr-list">
+                {people.map((link) => (
+                  <li key={link.id}>
+                    <span className="pr-avatar-box" aria-hidden="true">
+                      {initials(link.nombre)}
+                    </span>
+                    <div className="pr-list-main">
+                      <Link
+                        className="pr-link pr-person-target"
+                        to={
+                          personHref?.(link.persona_id) ??
+                          territoryHref({ persona: link.persona_id }, params)
                         }
                       >
-                        <span className="pr-avatar-box pr-mono" aria-hidden="true">
-                          {unit.codigo.slice(-2)}
+                        <strong>{link.nombre}</strong>
+                        <span>
+                          {kind(link.tipo)}
+                          {!activeLinks.includes(link) && ` · ${period(link.desde, link.hasta)}`}
                         </span>
-                        <div className="pr-list-main">
-                          <strong>{unit.nombre}</strong>
-                          <span>
-                            {unit.codigo} · {unit.tipo === 'seccion' ? 'Sección' : 'Unidad'}
-                          </span>
-                        </div>
-                        <span className={`pr-chip${unit.activa ? '' : ' is-warn'}`}>
-                          {unit.activa ? 'Activa' : 'Inactiva'}
-                        </span>
-                        <Link
-                          className="pr-link"
-                          to={`/bagua-master/mapa?predio=${p.id}&unidad=${unit.id}`}
-                        >
-                          Ver
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <section id="servicios" className="pr-section" aria-labelledby="h-servicios">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="h-servicios">Servicios de recolección</h2>
-                  <p>Asignación, participación y entrega son registros distintos.</p>
-                </div>
-              </div>
-              {!usesCloudflareSession && <OperacionPredio predioId={p.id} />}
-              <div className="pr-card">
-                {!data.asignaciones.length && !data.participaciones.length ? (
-                  <div className="pr-empty">
-                    <strong>Sin servicios registrados</strong>
-                    «Sin registro» no significa «sin servicio»: puede estar pendiente de cargar.
-                  </div>
-                ) : (
-                  <ul className="pr-list">
-                    {data.asignaciones.map((a) => (
-                      <li key={`a-${a.id}`}>
-                        <div className="pr-list-main">
-                          <strong>{a.nombre}</strong>
-                          <span>Asignación · {period(a.desde, a.hasta)}</span>
-                        </div>
-                        <span className={`pr-chip${a.estado === 'activa' ? ' is-info' : ''}`}>
-                          {a.estado}
-                        </span>
-                        <Link
-                          className="pr-link"
-                          to={`/bagua-master/servicios?servicio=${a.servicio_id}&operacion=asignaciones`}
-                        >
-                          Servicio
-                        </Link>
-                      </li>
-                    ))}
-                    {data.participaciones.map((a) => (
-                      <li key={`p-${a.id}`}>
-                        <div className="pr-list-main">
-                          <strong>{a.nombre}</strong>
-                          <span>
-                            Participación · {period(a.desde, a.hasta)} ·{' '}
-                            {
-                              data.entregas.filter((e) => e.servicio === a.nombre && !e.anulada)
-                                .length
-                            }{' '}
-                            entregas
-                          </span>
-                        </div>
-                        <span className={`pr-chip${a.hasta ? '' : ' is-violet'}`}>
-                          {a.hasta ? 'Cerrada' : 'Participa'}
-                        </span>
-                        <Link
-                          className="pr-link"
-                          to={`/bagua-master/servicios?servicio=${a.servicio_id}&operacion=entregas`}
-                        >
-                          Actividad
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <section id="actividad" className="pr-section" aria-labelledby="h-actividad">
-              <div className="pr-section-head">
-                <div>
-                  <h2 id="h-actividad">Actividad e historial</h2>
-                  <p>Entregas y cambios registrados, de más reciente a más antigua.</p>
-                </div>
-                {editable && !usesCloudflareSession && (
-                  <Button size="sm" onClick={() => setSheet('entrega')}>
-                    <ClipboardPlus /> Registrar entrega
-                  </Button>
-                )}
-              </div>
-              <div className="pr-card">
-                {!timeline.length ? (
-                  <div className="pr-empty">
-                    <strong>Sin actividad registrada</strong>
-                    Las entregas y cambios aparecerán aquí con su fecha.
-                  </div>
-                ) : (
-                  <>
-                    <ol className="pr-timeline">
-                      {visible.map((entry) => (
-                        <li key={entry.key} className={entry.void ? 'is-void' : undefined}>
-                          <strong>{entry.title}</strong>
-                          <span>
-                            {showDay(entry.when)} · {entry.detail}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                    {timeline.length > 8 && (
-                      <div style={{ padding: '0 20px 16px' }}>
-                        <Button variant="outline" size="sm" onClick={() => setShowAll((v) => !v)}>
-                          {showAll ? 'Mostrar menos' : `Ver los ${timeline.length} registros`}
-                        </Button>
-                      </div>
+                      </Link>
+                    </div>
+                    {!activeLinks.includes(link) && (
+                      <span className="pr-chip">
+                        {link.desde.slice(0, 10) > today ? 'Programado' : 'Anterior'}
+                      </span>
                     )}
-                  </>
-                )}
-              </div>
-            </section>
-          </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-          <aside className="pr-dossier-aside" aria-label="Contexto del expediente">
-            <QrPredio
-              predioId={p.id}
-              direccion={p.direccion}
-              sector={p.sector ?? null}
-              editable={editable}
-            />
-            <section className="pr-card" aria-labelledby="h-fuente">
-              <div className="pr-section-head" style={{ padding: '16px 20px 0', margin: 0 }}>
-                <h2 id="h-fuente">Ubicación y fuente</h2>
-              </div>
+          <section className="pr-record-service" aria-labelledby="h-servicios">
+            <div className="pr-section-head">
+              <h2 id="h-servicios">
+                <Clock3 size={18} aria-hidden="true" />
+                {program ? 'Participación en el programa' : 'Horarios de recolección'}
+              </h2>
+            </div>
+            <OperacionPredio predioId={p.id} editable={editable} program={program} />
+          </section>
+
+          {units.isError && (
+            <p className="pr-record-empty" role="alert">
+              No se pudieron consultar las unidades.{' '}
+              <button className="pr-link-button" type="button" onClick={() => void units.refetch()}>
+                Reintentar
+              </button>
+            </p>
+          )}
+          {!!units.data?.items.length && (
+            <section className="pr-record-section" id="unidades" aria-labelledby="unidades-titulo">
+              <header className="pr-record-section-head">
+                <h2 id="unidades-titulo">
+                  <Building2 size={18} aria-hidden="true" /> Unidades y secciones
+                </h2>
+              </header>
+              <ul className="pr-list">
+                {units.data.items.map((unit) => (
+                  <li
+                    key={unit.id}
+                    aria-current={unitFocus === unit.id ? 'true' : undefined}
+                    style={
+                      unitFocus === unit.id
+                        ? { background: 'var(--status-verified-bg)' }
+                        : undefined
+                    }
+                  >
+                    <span className="pr-avatar-box pr-mono" aria-hidden="true">
+                      {unit.codigo.slice(-2)}
+                    </span>
+                    <div className="pr-list-main">
+                      <strong>{unit.nombre}</strong>
+                      <span>
+                        {unit.codigo} · {unit.tipo === 'seccion' ? 'Sección' : 'Unidad'}
+                      </span>
+                    </div>
+                    <span className={`pr-chip${unit.activa ? '' : ' is-warn'}`}>
+                      {unit.activa ? 'Activa' : 'Inactiva'}
+                    </span>
+                    <Link
+                      className="pr-link"
+                      to={
+                        unitHref?.(unit.id) ??
+                        territoryHref({ predio: p.id, unidad: unit.id }, params)
+                      }
+                    >
+                      Ver
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <Sheet
+        open={sheet === 'datos'}
+        title="Historial y otros datos"
+        description="Historial, servicios asignados y procedencia del predio seleccionado."
+        onClose={closeSheet}
+        wide
+      >
+        {sheet === 'datos' && (
+          <div className="pr-record-details">
+            {data.asignaciones.length > 0 && (
+              <RecordSection id="servicios" title="Asignaciones del padrón">
+                <ul className="pr-list">
+                  {data.asignaciones.map((a) => (
+                    <li key={`a-${a.id}`}>
+                      <div className="pr-list-main">
+                        <strong>{a.nombre}</strong>
+                        <span>Asignación · {period(a.desde, a.hasta)}</span>
+                      </div>
+                      <span className={`pr-chip${a.estado === 'activa' ? ' is-info' : ''}`}>
+                        {a.estado}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </RecordSection>
+            )}
+
+            <RecordSection id="actividad" title="Historial del predio">
+              {editable && !usesCloudflareSession && !program && (
+                <Button size="sm" variant="outline" onClick={() => setSheet('entrega')}>
+                  <ClipboardPlus /> Registrar entrega fuera de visita
+                </Button>
+              )}
+              {!timeline.length ? (
+                <p className="pr-record-empty">Sin actividad registrada.</p>
+              ) : (
+                <>
+                  <ol className="pr-timeline">
+                    {visible.map((entry) => (
+                      <li key={entry.key} className={entry.void ? 'is-void' : undefined}>
+                        <strong>{entry.title}</strong>
+                        <span>
+                          {showDay(entry.when)} · {entry.detail}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  {timeline.length > 8 && (
+                    <div style={{ padding: '0 20px 16px' }}>
+                      <Button variant="outline" size="sm" onClick={() => setShowAll((v) => !v)}>
+                        {showAll ? 'Mostrar menos' : `Ver los ${timeline.length} registros`}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </RecordSection>
+
+            <RecordSection id="fuente" title="Datos del expediente">
               <dl className="pr-kv">
                 <div>
                   <dt>Estado de la ubicación</dt>
@@ -540,23 +444,11 @@ function Dossier({ id, user }: { id: string; user: User }) {
                   </div>
                 )}
               </dl>
-              <div hidden={usesCloudflareSession} style={{ padding: '0 20px 18px' }}>
-                <Button asChild variant="outline" size="sm">
-                  <Link to={`/bagua-master/mapa?predio=${p.id}&espacial=revision`}>
-                    Revisar vínculos espaciales <ArrowUpRight />
-                  </Link>
-                </Button>
-              </div>
-            </section>
-            {p.sintetica && (
-              <p className="pr-notice">
-                Registro de demostración. No representa a un ocupante real ni tiene validez
-                municipal.
-              </p>
-            )}
-          </aside>
-        </div>
-      </div>
+              {['administrador', 'gerencia'].includes(user.rol) && <PredioArchive predio={p} />}
+            </RecordSection>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet
         open={sheet === 'entrega'}

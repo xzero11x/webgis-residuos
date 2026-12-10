@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Upload } from 'lucide-react';
 import { Imports } from '@/features/gestion/gestion-page';
@@ -12,7 +12,7 @@ import { useWorkspaceEdits } from '@/features/gestion/workspace-edits-context';
 import '@/features/gestion/gestion.css';
 import { Sheet } from './sheet';
 import { RevisionesPendientes } from './revision-campo';
-import { SessionGate } from './session';
+import { territoryHref } from './territory-links';
 
 const locationChip = (state: string) =>
   state === 'verificada'
@@ -23,19 +23,7 @@ const locationChip = (state: string) =>
         ? { label: 'En conflicto', tone: ' is-danger' }
         : { label: 'Pendiente', tone: '' };
 
-export function ExpedientesPage() {
-  return (
-    <SessionGate>
-      {(user) => (
-        <div className="pr-page pr-embed">
-          <Records user={user} />
-        </div>
-      )}
-    </SessionGate>
-  );
-}
-
-function Records({ user }: { user: User }) {
+export function Records({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -43,28 +31,21 @@ function Records({ user }: { user: User }) {
   const personal = user.rol !== 'consulta';
   const building = personal ? params.get('edificio') : null;
   const recordPath = (id: string) =>
-    building
-      ? `/bagua-master/mapa?${new URLSearchParams({ predio: id, espacial: 'revision', edificio_revision: building })}`
-      : `/bagua-master/padron/predio/${id}`;
+    territoryHref(
+      {
+        predio: id,
+        ...(building ? { espacial: 'revision', edificio_revision: building, composicion: '' } : {}),
+      },
+      params,
+    );
   const peopleEnabled = personal;
   const view = params.get('vista') === 'personas' && peopleEnabled ? 'personas' : 'predios';
-  const previous = (
-    useLocation().state as {
-      padron?: {
-        search: string;
-        status: string;
-        sector: string;
-        service: string;
-        archive: string;
-      };
-    } | null
-  )?.padron;
-  const [search, setSearch] = useState(params.get('q') ?? previous?.search ?? '');
+  const [search, setSearch] = useState(params.get('q') ?? '');
   const [term, setTerm] = useState(search);
-  const [status, setStatus] = useState(previous?.status ?? '');
-  const [sector, setSector] = useState(previous?.sector ?? '');
-  const [service, setService] = useState(previous?.service ?? '');
-  const [archive, setArchive] = useState(previous?.archive ?? 'activos');
+  const [status, setStatus] = useState('');
+  const [sector, setSector] = useState('');
+  const [service, setService] = useState('');
+  const [archive, setArchive] = useState('activos');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -140,7 +121,6 @@ function Records({ user }: { user: User }) {
       <header className="pr-page-head">
         <div>
           <h1>Padrón municipal</h1>
-          <p>Predios, personas y sus vínculos con los servicios de recolección.</p>
         </div>
         {personal && view === 'predios' && (
           <div className="mvp-actions">
@@ -307,13 +287,7 @@ function Records({ user }: { user: User }) {
                 data.items.map((p) => {
                   const chip = locationChip(p.estado_ubicacion);
                   return (
-                    <Link
-                      key={p.id}
-                      role="row"
-                      className="pr-row"
-                      to={recordPath(p.id)}
-                      state={{ padron: { search, status, sector, service, archive } }}
-                    >
+                    <Link key={p.id} role="row" className="pr-row" to={recordPath(p.id)}>
                       <span role="cell" className="pr-mono">
                         {p.codigo}
                         {p.archivado && <span className="pr-sub">Archivado</span>}
@@ -387,7 +361,7 @@ function Records({ user }: { user: User }) {
                 <li key={person.id}>
                   <div className="pr-list-main">
                     <strong>
-                      <Link className="pr-link" to={`/bagua-master/padron/persona/${person.id}`}>
+                      <Link className="pr-link" to={territoryHref({ persona: person.id }, params)}>
                         {person.nombre}
                       </Link>
                     </strong>

@@ -15,6 +15,7 @@ export function useSpatialLinks(id: string) {
     queryFn: ({ signal }) =>
       management<{ items: SpatialLink[] }>(`/predios/${id}/espacial`, 'GET', undefined, signal),
     retry: false,
+    enabled: Boolean(id),
     gcTime: 0,
   });
 }

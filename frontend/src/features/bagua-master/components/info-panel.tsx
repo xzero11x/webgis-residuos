@@ -3,7 +3,8 @@ import { useSession } from '@/features/product/use-session';
 import './ficha-lugar.css';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { territoryHref } from '@/features/product/territory-links';
 import { management } from '@/features/gestion/api';
 import { ChevronDown, X } from 'lucide-react';
 import { useBaguaMasterElement, useServiceAt } from '../hooks/use-bagua-master';
@@ -64,6 +65,7 @@ export function InfoPanel({
   onMove?: (nombre: string) => void;
 }) {
   const user = useSession().data;
+  const [params] = useSearchParams();
   const linked = useQuery({
     queryKey: ['gestion', 'edificio-predios', selection.id],
     queryFn: () =>
@@ -151,7 +153,7 @@ export function InfoPanel({
                     <ul>
                       {linked.data.items.map((p) => (
                         <li key={p.id}>
-                          <Link to={`/bagua-master/mapa?predio=${p.id}`}>
+                          <Link to={territoryHref({ predio: p.id, composicion: '' }, params)}>
                             {p.codigo} · {p.direccion}
                             {p.archivado ? ' · Archivado' : ''}
                           </Link>
@@ -164,7 +166,10 @@ export function InfoPanel({
                       {user && user.rol !== 'consulta' && (
                         <Link
                           className="pr-link"
-                          to={`/bagua-master/padron?edificio=${encodeURIComponent(selection.id)}`}
+                          to={territoryHref(
+                            { edificio: selection.id, composicion: 'datos' },
+                            params,
+                          )}
                         >
                           Vincular o incorporar un predio
                         </Link>

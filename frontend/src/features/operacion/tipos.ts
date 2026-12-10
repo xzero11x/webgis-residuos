@@ -77,9 +77,9 @@ export const DESTINO_NOMBRE: Record<Destino, string> = {
   acopio: 'centro de acopio',
 };
 export const SERVICIO_NOMBRE: Record<Servicio, string> = {
-  convencional: 'Convencional',
+  convencional: 'Basura común',
   organicos: 'Orgánicos',
-  reciclables: 'Reciclables',
+  reciclables: 'Reciclaje',
   comercial: 'Comercial',
 };
 export const SITUACION: Record<Situacion, { texto: string; tono: string }> = {

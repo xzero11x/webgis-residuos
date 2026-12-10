@@ -1,0 +1,141 @@
+.pr-predio-record > .pr-container {
+  padding: 8px 16px 20px;
+}
+
+.pr-record-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.pr-record-header .pr-actions {
+  grid-column: 1;
+}
+.pr-record-header .qr-predio-atajo {
+  align-self: start;
+  grid-area: 1 / 2 / span 2;
+}
+.pr-record-header .pr-actions button,
+.pr-record-section-head button,
+.pr-record-service button {
+  min-height: 44px;
+}
+
+.pr-record-header h1 {
+  margin: 0 0 4px;
+  font-size: clamp(23px, 2.25vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+
+.pr-record-header p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.pr-record-header .pr-chips:not(:empty) {
+  margin-top: 7px;
+}
+
+.pr-record-service {
+  container-type: inline-size;
+}
+
+.pr-record-service .pr-section-head {
+  margin: 0 0 8px;
+}
+
+.pr-record-details {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pr-record-section {
+  min-width: 0;
+}
+
+.pr-record-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.pr-record-details h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.pr-record-details h2 svg {
+  flex: none;
+  color: #37618b;
+}
+
+.pr-record-section > h2,
+.pr-record-programs h2 {
+  margin-bottom: 8px;
+}
+
+.pr-record-section .pr-list .pr-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.pr-record-section .pr-list .pr-person-target {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+
+.pr-record-section .pr-person-target span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.pr-record-section .pr-list > li {
+  padding: 0 2px;
+}
+
+.pr-record-empty {
+  margin: 0;
+  padding-block: 6px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .pr-predio-record > .pr-container {
+    padding-top: 8px;
+  }
+
+  .pr-record-header {
+    gap: 6px;
+  }
+
+  .pr-predio-record .pr-record-details {
+    gap: 12px;
+  }
+
+  .pr-record-header .qr-predio-atajo {
+    grid-row: 1;
+  }
+
+  .pr-record-header .pr-actions {
+    grid-column: 1 / -1;
+  }
+}

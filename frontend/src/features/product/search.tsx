@@ -10,6 +10,7 @@ import {
   useBaguaMasterSearch,
 } from '@/features/bagua-master/hooks/use-bagua-master';
 import { useSession } from './use-session';
+import { territoryHref, territoryPath } from './territory-links';
 
 interface PredioHit {
   id: string;
@@ -56,7 +57,6 @@ interface Option {
   detail: string;
   chip?: { label: string; tone?: 'info' | 'warn' | 'danger' | 'violet' | 'neutral' };
   open: () => string;
-  alt?: { label: string; to: string };
 }
 
 const norm = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -96,7 +96,6 @@ export function UniversalSearch() {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const inExpedientes = location.pathname.startsWith('/bagua-master/padron');
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(value.trim()), 200);
@@ -120,6 +119,10 @@ export function UniversalSearch() {
 
   const ready = term.length >= 2 && term === value.trim();
   const session = useSession();
+  const searchLabel =
+    session.data?.rol === 'consulta'
+      ? 'Buscar dirección o ruta'
+      : 'Buscar nombre, dirección, DNI o ruta';
   const loginNeeded = session.error instanceof ApiError && session.error.status === 401;
   const records = useQuery({
     queryKey: ['gestion', 'busqueda', session.data?.id, term],
@@ -142,7 +145,10 @@ export function UniversalSearch() {
   const options = useMemo<Option[]>(() => {
     if (term.length < 2) return [];
     const list: Option[] = [];
-    const personal = records.data?.personasPermitidas;
+    const current =
+      location.pathname === territoryPath ? new URLSearchParams(location.search) : undefined;
+    const recordContext = new URLSearchParams(current);
+    if (recordContext.get('composicion') === 'mapa') recordContext.delete('composicion');
     for (const p of records.data?.personas ?? [])
       list.push({
         key: `persona-${p.id}`,
@@ -155,12 +161,9 @@ export function UniversalSearch() {
         ]
           .filter(Boolean)
           .join(' · '),
-        open: () => `/bagua-master/mapa?persona=${p.id}`,
-        alt: { label: 'Expediente', to: `/bagua-master/padron/persona/${p.id}` },
+        open: () => territoryHref({ persona: p.id }, recordContext),
       });
     for (const p of records.data?.predios ?? []) {
-      const openMap = `/bagua-master/mapa?predio=${p.id}`;
-      const dossier = `/bagua-master/padron/predio/${p.id}`;
       list.push({
         key: `predio-${p.id}`,
         group: 'Predios',
@@ -171,10 +174,7 @@ export function UniversalSearch() {
           .join(' · '),
         // Solo se avisa cuando la ubicación no está confirmada.
         chip: p.estado_ubicacion === 'verificada' ? undefined : locationChip(p.estado_ubicacion),
-        open: () => (inExpedientes ? dossier : openMap),
-        alt: inExpedientes
-          ? { label: 'Ver en mapa', to: openMap }
-          : { label: 'Expediente', to: dossier },
+        open: () => territoryHref({ predio: p.id }, recordContext),
       });
     }
     for (const u of records.data?.unidades ?? [])
@@ -188,8 +188,7 @@ export function UniversalSearch() {
           </>
         ),
         detail: `Dentro de ${u.direccion}`,
-        open: () => `/bagua-master/mapa?predio=${u.predio_id}&unidad=${u.id}`,
-        alt: { label: 'Expediente', to: `/bagua-master/padron/predio/${u.predio_id}` },
+        open: () => territoryHref({ predio: u.predio_id, unidad: u.id }, recordContext),
       });
     const matchedRoutes = (routes.data?.rutas ?? []).filter((r) =>
       norm(`${r.codigo} ${r.nombre} ${r.sectores.join(' ')}`).includes(norm(term)),
@@ -201,7 +200,7 @@ export function UniversalSearch() {
         icon: <Route size={15} />,
         title: <Mark text={r.nombre} term={term} />,
         detail: r.sectores.length ? r.sectores.slice(0, 3).join(' · ') : 'Ruta de recolección',
-        open: () => `/bagua-master/mapa?explorar=rutas&ruta=${encodeURIComponent(r.codigo)}`,
+        open: () => territoryHref({ explorar: 'rutas', ruta: r.codigo }, current),
       });
     for (const item of places.data?.slice(0, 6) ?? [])
       list.push({
@@ -211,24 +210,27 @@ export function UniversalSearch() {
         title: <Mark text={item.nombre} term={term} />,
         detail: item.tabla === 'lugar' ? (item.tipo?.replace(/_/g, ' ') ?? 'Lugar') : 'Calle',
         open: () =>
-          `/bagua-master/mapa?${new URLSearchParams({
-            lugar: `${item.tabla}:${item.id}`,
-            x: String(item.geometria.coordinates[0]),
-            y: String(item.geometria.coordinates[1]),
-          })}`,
+          territoryHref(
+            {
+              lugar: `${item.tabla}:${item.id}`,
+              x: String(item.geometria.coordinates[0]),
+              y: String(item.geometria.coordinates[1]),
+              composicion: current?.get('composicion') === 'ambos' ? 'ambos' : '',
+            },
+            current,
+          ),
       });
-    void personal;
     return list;
-  }, [term, records.data, places.data, routes.data, inExpedientes]);
+  }, [term, records.data, places.data, routes.data, location.pathname, location.search]);
 
   // La opción activa vuelve a la primera cuando cambia la búsqueda o la lista.
   const cursorKey = `${term}|${options.length}`;
   const active = cursor.key === cursorKey ? cursor.index : 0;
   const setActive = (index: number) => setCursor({ key: cursorKey, index });
 
-  function go(option: Option | undefined, alt = false) {
+  function go(option: Option | undefined) {
     if (!option) return;
-    const to = alt && option.alt ? option.alt.to : option.open();
+    const to = option.open();
     setOpen(false);
     input.current?.blur();
     navigate(to);
@@ -248,7 +250,7 @@ export function UniversalSearch() {
       setActive((active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
     } else if (event.key === 'Enter' && open) {
       event.preventDefault();
-      go(options[active], event.shiftKey);
+      go(options[active]);
     }
   }
   useEffect(() => {
@@ -279,16 +281,8 @@ export function UniversalSearch() {
           autoComplete="off"
           spellCheck={false}
           value={value}
-          placeholder={
-            usesCloudflareSession
-              ? 'Buscar predio, persona, unidad o ruta…'
-              : 'Buscar predio, persona, ruta o lugar…'
-          }
-          aria-label={
-            usesCloudflareSession
-              ? 'Buscar predio, persona, unidad o ruta'
-              : 'Buscar predio, persona, unidad, ruta, calle o lugar'
-          }
+          placeholder={`${searchLabel}…`}
+          aria-label={searchLabel}
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open && options.length ? `${listId}-${active}` : undefined}
@@ -383,20 +377,6 @@ export function UniversalSearch() {
                               {option.chip.label}
                             </span>
                           )}
-                          {option.alt && (
-                            <Link
-                              to={option.alt.to}
-                              tabIndex={-1}
-                              className="pr-link"
-                              onMouseDown={(event) => event.preventDefault()}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setOpen(false);
-                              }}
-                            >
-                              {option.alt.label}
-                            </Link>
-                          )}
                         </span>
                       </div>
                     ))}
@@ -430,11 +410,7 @@ export function UniversalSearch() {
               {loginNeeded && ready && (
                 <p className="pr-search-note">
                   Ingresa para buscar predios, unidades y personas.{' '}
-                  <Link
-                    className="pr-link"
-                    to="/bagua-master/padron"
-                    onClick={() => setOpen(false)}
-                  >
+                  <Link className="pr-link" to={territoryPath} onClick={() => setOpen(false)}>
                     Ingresar
                   </Link>
                 </p>
